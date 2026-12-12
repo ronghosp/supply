@@ -8,7 +8,6 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.5">
 <link rel="manifest" href="manifest.json?v=1.5">
 <meta name="theme-color" content="#8B6FD1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="เบิกของ">
-
 <title>เบิกของ — ระบบเบิกพัสดุ รพ.ร้องกวาง</title>
 <meta name="claude:search" content="Prototype ของเว็บเบิกพัสดุโรงพยาบาล ให้แต่ละหน่วยงานเลือกวัสดุสำนักงานและวัสดุงานบ้านจากรายการรหัสพัสดุ แล้วพิมพ์ใบเบิก A4 ที่มี QR code ให้คลังพัสดุสแกนตรวจและจ่ายของ มีการเข้าสู่ระบบด้วยอีเมลและ OTP ตามด้วย PIN และแดชบอร์ดสรุปการเบิกรายหน่วยงาน ธีมสีม่วงเทาพาสเทล คล้ายระบบเบิกจ่ายวัสดุ">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -21,7 +20,7 @@
 body{margin:0;font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--tx);font-size:15px}
 button,input,select,textarea{font-family:inherit;font-size:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+.bdg{background:#e0a94a;color:#fff;border-radius:20px;padding:0 8px;margin-left:8px;font-size:.8em;display:none}</style>
 </head>
 <body>
 <style>
@@ -85,7 +84,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--g-l);vertical-align:middle}tr:
   </div>
 </div>
 <div id="lock"><div class="box"><div style="font-size:34px">🔒</div><h3 id="lockWhy" style="margin:6px 0">ล็อกหน้าจอ</h3><p class="mut" id="lockMsg"></p><input id="lockPin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"><div class="err" id="lockErr"></div><button class="btn" style="width:100%;margin-top:8px" onclick="unlock()">ปลดล็อก</button><button class="btn gray sm" style="margin-top:10px" onclick="logout(true)">ออกจากระบบ</button></div></div>
-<div id="ver">v1.5 · เบิกของ ระบบเบิกพัสดุ รพ.ร้องกวาง</div>
+<div id="ver">v1.6 · เบิกของ ระบบเบิกพัสดุ รพ.ร้องกวาง</div>
 
 <!-- A4 SHEET -->
 <style>
@@ -111,7 +110,7 @@ const WHY=['ของหมด/ไม่มีในคลัง','รอสั�
 const BACKWHY=['ของหมด/ไม่มีในคลัง','รอสั่งซื้อ'];
 const BASE=location.href.split('#')[0]+'#doc-';
 let CUR=0,S={quotaMode:'warn',otpDays:30,pinHours:4,idleMin:15,fy:2570};
-let ITEMS=[],UNITS={},users=[],requests=[],logs=[],docs=[],ledger=[],quotaU={},PUB=null,SES=null,Q=Promise.resolve(),needReload=false,lastApi=0,lastBoot=0,RID=null;
+let recv=[],ITEMS=[],UNITS={},users=[],requests=[],logs=[],docs=[],ledger=[],quotaU={},PUB=null,SES=null,Q=Promise.resolve(),needReload=false,lastApi=0,lastBoot=0,RID=null;
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const item=c=>ITEMS.find(i=>i.code===c);
 const $=id=>document.getElementById(id);
@@ -126,8 +125,8 @@ async function api(a,p){
  if(!j.ok){if(j.err==='LOCK'&&me)lockNow(j.msg);else if(j.err==='NOSESS'&&me)forceLogin(j.msg);throw Object.assign(new Error(j.msg||j.err),{code:j.err})}
  return j}
 function pushQ(fn){Q=Q.then(fn).catch(e=>{if(e.code==='LOCK')needReload=true;else if(e.code!=='NOSESS'){alert2('บันทึกไม่สำเร็จ: '+e.message);reload(true).then(()=>{if(page&&R[page])R[page]()})}});return Q}
-function pushDoc(d,proof){return pushQ(async()=>{const r=await api('saveDoc',{doc:d,proof});Object.assign(d,r.doc);if(r.stock)Object.entries(r.stock).forEach(([c,v])=>{const it=item(c);if(it)it.stock=v})})}
-function applyBoot(j){me=j.me;S=j.S;CUR=j.cur.mi;UNITS=j.units;ITEMS=j.items;quotaU=j.quota;users=j.users;docs=j.docs;ledger=j.ledger||[];requests=j.requests||[];lastBoot=Date.now()}
+function pushDoc(d,proof,iproof){return pushQ(async()=>{const r=await api('saveDoc',{doc:d,proof,iproof});Object.assign(d,r.doc);if(r.stock)Object.entries(r.stock).forEach(([c,v])=>{const it=item(c);if(it)it.stock=v})})}
+function applyBoot(j){me=j.me;S=j.S;CUR=j.cur.mi;UNITS=j.units;ITEMS=j.items;quotaU=j.quota;users=j.users;docs=j.docs;ledger=j.ledger||[];requests=j.requests||[];recv=j.recv||[];lastBoot=Date.now();try{badge()}catch(e){}}
 async function reload(silent){try{await Q}catch(e){}const j=await api('boot');applyBoot(j);needReload=false;if(!silent&&page&&R[page])R[page]()}
 let me=null,pinUntil=0,lastAct=0,tmpUser=null,cart={},page='',locked=false,lockTry=0,fcat='all',fq='',dm='all';
 const IDLE=()=>S.idleMin*60e3;
@@ -164,16 +163,16 @@ window.addEventListener('hashchange',handleHash);
 
 /* ===== APP SHELL ===== */
 const MENU={unit:[['new','📝','สร้างใบเบิก'],['mine','📄','ใบเบิกของหน่วยงาน']],
- head:[['approve','✅','รออนุมัติ'],['new','📝','สร้างใบเบิก'],['mine','📄','ใบเบิกของหน่วยงาน']],
+ head:[['approve','✅','รออนุมัติ'],['notif','🔔','ของถึงแล้ว'],['new','📝','สร้างใบเบิก'],['mine','📄','ใบเบิกของหน่วยงาน'],['recvs','🧑‍🤝‍🧑','ผู้รับของ']],
  store:[['home','🏠','หน้าหลัก'],['todo','📥','ใบรอจ่าย'],['back','⏳','ค้างจ่าย'],['stock','📦','ดูของในคลัง'],['scan','📷','เปิดใบเบิก'],['all','📄','ใบเบิกทั้งหมด'],['dash','📊','สรุปการเบิก']],
- admin:[['dash','📊','สรุปการเบิก'],['users','👥','ผู้ใช้/สิทธิ์'],['units','🏥','หน่วยงาน'],['catalog','🗂','รายการพัสดุ'],['quota','🎯','โควตา'],['stock','📦','คลัง/สต็อก'],['settings','⚙️','ตั้งค่าระบบ'],['all','📄','ใบเบิกทั้งหมด'],['log','🧾','Log']],
+ admin:[['dash','📊','สรุปการเบิก'],['users','👥','ผู้ใช้/สิทธิ์'],['units','🏥','หน่วยงาน'],['recvs','🧑‍🤝‍🧑','ผู้รับของ'],['catalog','🗂','รายการพัสดุ'],['quota','🎯','โควตา'],['stock','📦','คลัง/สต็อก'],['settings','⚙️','ตั้งค่าระบบ'],['all','📄','ใบเบิกทั้งหมด'],['log','🧾','Log']],
  stockin:[['stock','📦','รับของเข้าคลัง']],
  exec:[['dash','📊','Dashboard ผู้บริหาร'],['all','📄','ใบเบิกทั้งหมด']]};
 function start(){$('app').classList.toggle('big',['store','stockin'].includes(me.role));$('login').style.display='none';$('app').style.display='block';
  $('who').innerHTML=me.name+' <span class="tag role">'+ROLES[me.role]+(me.unit?' · '+UNITS[me.unit]:'')+'</span>';
- $('side').innerHTML='<div class="brand"><div class="logo" style="background:none"><img src="icon.svg?v=1.5" alt="เบิกของ" style="width:100%;height:100%;border-radius:inherit"></div><div><b>เบิกพัสดุ</b><div class="mut">รพ.ร้องกวาง '+S.fy+'</div></div></div>'+MENU[me.role].map(m=>`<button class="nav" data-p="${m[0]}" onclick="go('${m[0]}')"><span>${m[1]}</span>${m[2]}</button>`).join('')+'<hr style="border:0;border-top:1px solid var(--g-l);margin:14px 0"><button class="nav" onclick="logout()"><span>🚪</span>ออกจากระบบ</button>';
+ $('side').innerHTML='<div class="brand"><div class="logo" style="background:none"><img src="icon.svg?v=1.5" alt="เบิกของ" style="width:100%;height:100%;border-radius:inherit"></div><div><b>เบิกพัสดุ</b><div class="mut">รพ.ร้องกวาง '+S.fy+'</div></div></div>'+MENU[me.role].map(m=>`<button class="nav" data-p="${m[0]}" onclick="go('${m[0]}')"><span>${m[1]}</span>${m[2]}<b class="bdg" id="bd_${m[0]}"></b></button>`).join('')+'<hr style="border:0;border-top:1px solid var(--g-l);margin:14px 0"><button class="nav" onclick="logout()"><span>🚪</span>ออกจากระบบ</button>';
  go(MENU[me.role][0][0])}
-function go(p,arg){page=p;if(['home','todo','back','approve','mine','all'].includes(p)&&Date.now()-lastBoot>20000&&me)reload(true).then(()=>{if(page===p&&!locked)R[p](arg)}).catch(()=>{});document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('on',n.dataset.p===p));$('side').classList.remove('open');R[p](arg);window.scrollTo(0,0)}
+function go(p,arg){page=p;try{badge()}catch(e){}if(['home','todo','back','approve','notif','mine','all'].includes(p)&&Date.now()-lastBoot>20000&&me)reload(true).then(()=>{if(page===p&&!locked)R[p](arg)}).catch(()=>{});document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('on',n.dataset.p===p));$('side').classList.remove('open');R[p](arg);window.scrollTo(0,0)}
 function alert2(m){const e=document.createElement('div');e.className='note';e.textContent=m;$('page').prepend(e);window.scrollTo(0,0);setTimeout(()=>e.remove(),3500)}
 const stTag=s=>({await:'<span class="tag pend">รอหัวหน้าอนุมัติ</span>',headrej:'<span class="tag rej">หัวหน้าไม่อนุมัติ</span>',pending:'<span class="tag pend2">รอจ่าย</span>',done:'<span class="tag done">จ่ายครบ</span>',partial:'<span class="tag part">จ่ายไม่ครบ</span>',rej:'<span class="tag rej">ไม่จ่าย</span>'})[s];
 const STX={await:'รอหัวหน้าอนุมัติ',headrej:'หัวหน้าไม่อนุมัติ',pending:'รอจ่าย',done:'จ่ายครบ',partial:'จ่ายไม่ครบ',rej:'ไม่จ่าย'};
@@ -223,7 +222,7 @@ R.home=()=>{const pn=docs.filter(d=>d.status==='pending').length,bn=boCount(),lo
 let KP={v:'',max:4,mask:true,cb:null,enter:false};
 function kpMount(max,mask,cb,enter){KP={v:'',max,mask,cb,enter};$('kp').innerHTML=`<div class="kdisp" id="kd"></div><div class="kpad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="kpP('${n}')">${n}</button>`).join('')}<button class="kx" onclick="kpP('C')">ล้าง</button><button onclick="kpP('0')">0</button><button class="kx" onclick="kpP('B')">⌫</button></div>${enter?`<button class="bigbtn ok" style="margin-top:12px" onclick="KP.v&&KP.cb(KP.v)">${enter}</button>`:''}`;kpShow()}
 function kpShow(){const e=$('kd');if(e)e.textContent=KP.mask?'●'.repeat(KP.v.length)+'○'.repeat(KP.max-KP.v.length):(KP.v||'—')}
-function kpP(k){if(k==='C')KP.v='';else if(k==='B')KP.v=KP.v.slice(0,-1);else if(KP.v.length<KP.max)KP.v+=k;kpShow();if(!KP.enter&&KP.v.length===KP.max){const v=KP.v;setTimeout(()=>KP.cb&&KP.cb(v),120)}}
+function kpP(k){if(k==='C')KP.v='';else if(k==='B')KP.v=KP.v.slice(0,-1);else if(KP.v.length<KP.max){KP.v+=k;if(!KP.enter&&KP.v.length===KP.max){const v=KP.v,K=KP;setTimeout(()=>{if(KP===K&&KP.v===v&&KP.cb){KP.done=1;KP.cb(v)}},120)}}kpShow()}
 document.addEventListener('keydown',e=>{if(!$('kp')||!$('kp').firstChild||locked)return;if(/^\d$/.test(e.key))kpP(e.key);else if(e.key==='Backspace')kpP('B')});
 R.scan=()=>{$('page').innerHTML=`<h2>เปิดใบเบิก</h2><div class="sub">สแกน QR บนใบ A4 หรือพิมพ์เลข 4 หลักท้ายของเลขที่ใบเบิก</div><button class="bigbtn sec" onclick="startCam()">📷 เปิดกล้องสแกน QR</button><div id="cam" style="display:none;margin-top:12px"><div id="camv" style="max-width:420px;margin:0 auto"></div><button class="bigbtn gray" onclick="stopCam()">ปิดกล้อง</button></div><div class="card" style="margin-top:14px;text-align:center"><div class="mut" style="margin-bottom:6px">ตัวอย่าง RQ70-12-<b style="color:var(--p-d);font-size:1.3em">0007</b> → พิมพ์ 0007</div><div id="kp"></div></div>`;kpMount(4,false,openByTail)};
 async function openByTail(v){let d=docs.find(x=>x.no.slice(-4)===v);if(!d){try{await reload(true)}catch(e){}d=docs.find(x=>x.no.slice(-4)===v)}
@@ -246,7 +245,7 @@ function deduct(c,q,ref){const it=item(c);if(it.stock!=null&&q>0){it.stock-=q;le
 let W=null;
 function issue(id){page='issue';const d=docs.find(x=>x.id===id);if(d.status!=='pending'){$('page').innerHTML=`<h2>ใบเบิก ${d.no}</h2><div class="sub">${UNITS[d.unit]} · ผู้เบิก ${d.byName} · ${thDate(d)} ${stTag(d.status)}</div>${d.status==='rej'?'<div class="note">ไม่จ่ายทั้งใบ — '+d.rejWhy+'</div>':''}${d.recvBy?'<div class="mut" style="margin-bottom:8px">ผู้รับของ: '+d.recvBy+' · ยืนยัน PIN '+(d.recvAt||'')+'</div>':''}${lineTable(d,'view')}<button class="btn sec" onclick="openSheet(${d.id})">🖨 ดู/พิมพ์ A4</button> <button class="btn gray" onclick="go(page)">กลับ</button>`;return}
  W={mode:'issue',id,step:1,edit:false,qs:d.lines.map(l=>Math.min(l.qty,stockOf(l.code))),why:d.lines.map(l=>Math.min(l.qty,stockOf(l.code))<l.qty?'ของหมด/ไม่มีในคลัง':''),rcv:null};wiz()}
-const stepBar=n=>`<div class="steps">${['1 ตรวจรายการ','2 ใครมารับ','3 ใส่ PIN'].map((s,i)=>`<span class="${i+1===n?'on':i+1<n?'dn':''}">${s}</span>`).join('')}</div>`;
+const stepBar=n=>`<div class="steps">${['1 ตรวจรายการ','2 ใครมารับ','3 PIN ผู้รับ','4 PIN พัสดุ'].map((s,i)=>`<span class="${i+1===n?'on':i+1<n?'dn':''}">${s}</span>`).join('')}</div>`;
 function wiz(){const d=docs.find(x=>x.id===W.id);let h='';
  if(W.mode==='issue'&&W.step===1){
   const short=d.lines.some((l,i)=>W.qs[i]<l.qty);
@@ -257,21 +256,31 @@ function wiz(){const d=docs.find(x=>x.id===W.id);let h='';
    `<div style="text-align:center;margin-top:16px"><a class="lnk" onclick="W.step='rej';wiz()">ปฏิเสธ ไม่จ่ายใบนี้</a> · <a class="lnk" onclick="go('todo')">ย้อนกลับ</a></div>`}
  else if(W.mode==='back'&&W.step===1){const l=d.lines[W.i],it=item(l.code),mx=Math.min(l.back,stockOf(l.code));
   h=stepBar(1)+`<h2>จ่ายส่วนที่ค้าง</h2><div class="sub">${d.no} · ${UNITS[d.unit]}</div><div class="wl"><div class="wn">${it.name}</div><div class="wq"><button class="st" onclick="W.q=Math.max(1,W.q-1);wiz()">−</button><b>${W.q}</b><button class="st" onclick="W.q=Math.min(${mx},W.q+1);wiz()">+</button><small>${it.unit} · ค้าง ${l.back} · มีในคลัง ${it.stock==null?'ไม่ติดตาม':it.stock}</small></div></div>`+(mx>0?`<button class="bigbtn ok" onclick="W.step=2;wiz()">ถัดไป ➜</button>`:'<div class="note">ของยังไม่เข้าคลัง — จ่ายไม่ได้ตอนนี้</div>')+`<div style="text-align:center;margin-top:16px"><a class="lnk" onclick="cancelBack(${d.id},${W.i})">ยกเลิกรายการค้างนี้</a> · <a class="lnk" onclick="go('back')">ย้อนกลับ</a></div>`}
- else if(W.step==='rej'){h=`<h2>ไม่จ่ายใบ ${d.no}</h2><div class="sub">เลือกเหตุผล</div><div class="chips big">${WHY.map(w=>`<button class="chip" onclick="doReject(${d.id},'${w}')">${w}</button>`).join('')}</div><div style="text-align:center;margin-top:16px"><a class="lnk" onclick="W.step=1;wiz()">ย้อนกลับ</a></div>`}
- else if(W.step===2){const ppl=unitPeople(d.unit);h=stepBar(2)+`<h2>ใครมารับของ?</h2><div class="sub">${UNITS[d.unit]}</div>`+(ppl.map(p=>`<button class="bigbtn nm" onclick="W.rcv='${p.email}';W.step=3;wiz()">${p.name}<small>${ROLES[p.role]}</small></button>`).join('')||'<div class="note">ยังไม่มีผู้ใช้ของหน่วยนี้ในระบบ — ให้ Admin เพิ่มก่อน</div>')+`<div style="text-align:center;margin-top:16px"><a class="lnk" onclick="W.step=1;wiz()">ย้อนกลับ</a></div>`}
- else if(W.step===3){const p=users.find(x=>x.email===W.rcv);h=stepBar(3)+`<h2>${p.name}</h2><div class="sub">ใส่ PIN 4 หลักของตัวเอง เพื่อยืนยันว่ารับของแล้ว</div><div class="card" style="text-align:center"><div id="kp"></div></div><div style="text-align:center"><a class="lnk" onclick="W.step=2;wiz()">ย้อนกลับ</a></div>`}
+ else if(W.step==='rej'){h=`<h2>ไม่จ่ายใบ ${d.no}</h2><div class="sub">เลือกเหตุผล</div><div class="chips big">${WHY.map(w=>`<button class="chip" onclick="rejPin(${d.id},'${w}')">${w}</button>`).join('')}</div><div style="text-align:center;margin-top:16px"><a class="lnk" onclick="W.step=1;wiz()">ย้อนกลับ</a></div>`}
+ else if(W.step===2){const rc=recv.filter(r=>r.unit===d.unit);h=stepBar(2)+`<h2>ใครมารับของ?</h2><div class="sub">${UNITS[d.unit]}</div>`+(rc.map(r=>`<button class="bigbtn nm" onclick="pickRcv(${r.id})">${r.name}<small>${r.hasPin?'ใส่ PIN 3 หลักของตัวเอง':'ครั้งแรก — ตั้ง PIN 3 หลัก'}</small></button>`).join('')||'<div class="note">หน่วยนี้ยังไม่มีรายชื่อผู้รับของ — ให้หัวหน้าหน่วยเพิ่มชื่อที่เมนู "ผู้รับของ"</div>')+`<div style="text-align:center;margin-top:16px"><a class="lnk" onclick="W.step=1;wiz()">ย้อนกลับ</a></div>`}
+ else if(W.step===3){h=stepBar(3)+`<h2>${W.rname}</h2><div class="sub" id="subq">${W.hasPin?'ใส่ PIN 3 หลักของตัวเอง เพื่อยืนยันว่ารับของแล้ว':'ตั้ง PIN 3 หลักของท่าน (จำไว้ใช้รับของครั้งต่อไป)'}</div><div class="card" style="text-align:center"><div id="kp"></div></div><div style="text-align:center"><a class="lnk" onclick="W.step=2;wiz()">ย้อนกลับ</a></div>`}
+ else if(W.step==='ipin'){h=(W.rp?stepBar(4):'')+`<h2>พัสดุยืนยันการจ่าย</h2><div class="sub">ใส่ PIN 4 หลักของ ${me.name} เพื่อยืนยัน${W.after==='rej'?'การไม่จ่ายใบ '+d.no:W.rp?'การจ่ายใบ '+d.no:'การบันทึกใบ '+d.no}</div><div class="card" style="text-align:center"><div id="kp"></div></div><div style="text-align:center"><a class="lnk" onclick="${W.after==='rej'?"W.step='rej'":W.rp?'W.step=3':'W.step=1'};wiz()">ย้อนกลับ</a></div>`}
+ 
  else if(W.step==='done'){const d2=d;h=`<div class="done"><div class="ok-ic">✔</div><h2>${W.msg}</h2><div class="sub">${d2.no} · ${UNITS[d2.unit]}</div></div>`+(docs.some(x=>x.status==='pending')?`<button class="bigbtn ok" onclick="nextDoc()">ใบถัดไป ➜</button>`:'')+`<button class="bigbtn sec" onclick="openSheet(${d2.id})">🖨 ดู/พิมพ์ใบ A4</button><button class="bigbtn gray" onclick="go('home')">กลับหน้าหลัก</button>`}
- $('page').innerHTML=h;if(W.step===3)kpMount(4,true,wPin);window.scrollTo(0,0)}
+ $('page').innerHTML=h;if(W.step===3&&$('kp'))kpMount(3,true,wPin);if(W.step==='ipin'&&$('kp'))kpMount(4,true,wIss);window.scrollTo(0,0)}
 function stp(i,dir){const d=docs.find(x=>x.id===W.id),l=d.lines[i];const mx=Math.min(l.qty,stockOf(l.code));W.qs[i]=Math.max(0,Math.min(mx,W.qs[i]+dir));if(W.qs[i]>=l.qty)W.why[i]='';wiz()}
 function sw(i,w){W.why[i]=w;wiz()}
 function wn(){const d=docs.find(x=>x.id===W.id);for(let i=0;i<d.lines.length;i++)if(W.qs[i]<d.lines[i].qty&&!W.why[i])return alert2('เลือกเหตุผลของ: '+item(d.lines[i].code).name);
  const any=W.qs.some(q=>q>0),back=d.lines.some((l,i)=>W.qs[i]<l.qty&&BACKWHY.includes(W.why[i]));
- if(!any){if(back)return finalize(d,null);W.step='rej';return wiz()}W.step=2;wiz()}
-async function wPin(v){try{const r=await api('verifyRecv',{email:W.rcv,pin:v});W.proof=r.proof;const p=users.find(x=>x.email===W.rcv)||{name:r.name};if(W.mode==='back')return fillBack(p);finalize(docs.find(x=>x.id===W.id),p)}catch(x){alert2(x.message||'PIN ไม่ถูกต้อง');kpMount(4,true,wPin)}}
+ if(!any){if(back){W.rp=null;W.after='fin';W.step='ipin';return wiz()}W.step='rej';return wiz()}W.step=2;wiz()}
+function pickRcv(id){const r=recv.find(x=>x.id===id);W.rid=id;W.rname=r.name;W.hasPin=r.hasPin;W.first=null;W.step=3;wiz()}
+async function wPin(v){
+ if(!W.hasPin){const sq=$('subq');
+  if(!W.first){W.first=v;if(sq)sq.textContent='ใส่ PIN เดิมอีกครั้งเพื่อยืนยัน';return kpMount(3,true,wPin)}
+  if(v!==W.first){W.first=null;if(sq)sq.textContent='ตั้ง PIN 3 หลักของท่าน (จำไว้ใช้รับของครั้งต่อไป)';alert2('PIN สองครั้งไม่ตรงกัน ตั้งใหม่อีกครั้ง');return kpMount(3,true,wPin)}}
+ try{const r=await api('verifyRecv',{docId:W.id,rid:W.rid,pin:v,setPin:!W.hasPin});W.proof=r.proof;W.hasPin=true;const rc=recv.find(x=>x.id===W.rid);if(rc)rc.hasPin=true;W.rp={name:r.name};W.after=W.mode==='back'?'back':'fin';W.step='ipin';wiz()}
+ catch(x){alert2(x.message||'PIN ไม่ถูกต้อง');W.first=null;kpMount(3,true,wPin)}}
+async function wIss(v){try{const r=await api('verifyIssuer',{pin:v});W.iproof=r.proof;const d=docs.find(x=>x.id===W.id);if(W.after==='rej')doReject(W.id,W.rejWhy);else if(W.after==='back')fillBack(W.rp);else finalize(d,W.rp)}catch(x){alert2(x.message||'PIN ไม่ถูกต้อง');kpMount(4,true,wIss)}}
+function rejPin(id,w){W.rejWhy=w;W.rp=null;W.after='rej';W.step='ipin';wiz()}
 function finalize(d,p){d.lines.forEach((l,i)=>{const q=W.qs[i];l.issued=q;l.why=q<l.qty?W.why[i]:'';l.back=(q<l.qty&&BACKWHY.includes(l.why))?l.qty-q:0;deduct(l.code,q,d.no)});
  d.status=d.lines.some(l=>l.issued<l.qty)?'partial':'done';if(p){d.recvBy=p.name;d.recvAt=stamp()}d.issuedBy=me.email;
- pushDoc(d,W.proof);W.step='done';W.msg=d.status==='done'?'จ่ายครบเรียบร้อย':'บันทึกแล้ว (จ่ายไม่ครบ'+(boCount()?' · มีรายการค้างจ่าย':'')+')';wiz()}
-function doReject(id,w){const d=docs.find(x=>x.id===id);d.status='rej';d.rejWhy=w;d.lines.forEach(l=>{l.issued=0;l.why=w;l.back=0});d.issuedBy=me.email;pushDoc(d);W.step='done';W.msg='บันทึกว่าไม่จ่ายแล้ว';wiz()}
+ pushDoc(d,W.proof,W.iproof);W.step='done';W.msg=d.status==='done'?'จ่ายครบเรียบร้อย':'บันทึกแล้ว (จ่ายไม่ครบ'+(boCount()?' · มีรายการค้างจ่าย':'')+')';wiz()}
+function doReject(id,w){const d=docs.find(x=>x.id===id);d.status='rej';d.rejWhy=w;d.lines.forEach(l=>{l.issued=0;l.why=w;l.back=0});d.issuedBy=me.email;pushDoc(d,undefined,W.iproof);W.step='done';W.msg='บันทึกว่าไม่จ่ายแล้ว';wiz()}
 function nextDoc(){const d=docs.find(x=>x.status==='pending');d?issue(d.id):go('home')}
 /* --- ค้างจ่าย --- */
 R.back=()=>{const rows=[];docs.forEach(d=>{if(d.status==='partial')d.lines.forEach((l,i)=>{if(l.back>0)rows.push([d,l,i])})});
@@ -279,8 +288,28 @@ R.back=()=>{const rows=[];docs.forEach(d=>{if(d.status==='partial')d.lines.forEa
 function bo(id,i){page='issue';const d=docs.find(x=>x.id===id),l=d.lines[i];W={mode:'back',id,i,step:1,q:Math.max(1,Math.min(l.back,stockOf(l.code))),rcv:null};wiz()}
 function fillBack(p){const d=docs.find(x=>x.id===W.id),l=d.lines[W.i],q=Math.min(W.q,l.back,stockOf(l.code));if(q<1)return alert2('ของไม่พอ');
  l.issued+=q;l.back-=q;l.fills.push({q,by:p.name,at:stamp()});deduct(l.code,q,d.no+' (ค้างจ่าย)');if(!l.back)l.why=(l.why||'')+' → จ่ายครบแล้ว';if(d.lines.every(x=>x.issued>=x.qty))d.status='done';
- pushDoc(d,W.proof);W.step='done';W.msg='จ่ายส่วนที่ค้างเรียบร้อย';wiz()}
+ pushDoc(d,W.proof,W.iproof);W.step='done';W.msg='จ่ายส่วนที่ค้างเรียบร้อย';wiz()}
 function cancelBack(id,i){const d=docs.find(x=>x.id===id),l=d.lines[i];l.back=0;l.why=(l.why||'')+' (ยกเลิกค้างจ่าย)';pushDoc(d);go('back')}
+/* --- หัวหน้า: แจ้งเตือนของถึงแล้ว --- */
+const notifs=()=>docs.filter(d=>d.unit===me.unit&&['done','partial','rej'].includes(d.status)&&!d.ackAt);
+function badge(){if(!me||me.role!=='head')return;const e=$('bd_notif');if(e){const n=notifs().length;e.textContent=n||'';e.style.display=n?'inline-block':'none'}}
+R.notif=()=>{const L=notifs().reverse();
+ $('page').innerHTML=`<h2>ของถึงหน่วยแล้ว (${L.length})</h2><div class="sub">${UNITS[me.unit]} · แตะ "รับทราบ" เมื่อดูแล้ว</div>`+(L.length?`<button class="btn sec" onclick="ackAll()">✔ รับทราบทั้งหมด</button><br><br>`:'')+
+ (L.map(d=>{const got=d.lines.filter(l=>(l.issued||0)>0).length,short=d.lines.filter(l=>(l.issued||0)<l.qty).length;
+  return `<div class="dcard" style="cursor:default"><b>${d.no}</b><span>${stTag(d.status)} ${d.status==='rej'?'ไม่จ่าย — '+(d.rejWhy||''):'จ่ายแล้ว '+got+' จาก '+d.lines.length+' รายการ'+(short?' · <span class="neg">ไม่ครบ/ค้าง '+short+' รายการ</span>':'')}</span><small>${d.recvBy?'ผู้รับ: '+d.recvBy+' · '+(d.recvAt||''):'ยังไม่มีผู้รับของ'}</small><div style="margin-top:6px"><button class="btn sm" onclick="openSheet(${d.id})">ดูใบเบิก</button> <button class="btn sm ok" onclick="ackDocs([${d.id}])">✔ รับทราบ</button></div></div>`}).join('')||'<div class="card mut">ไม่มีรายการใหม่ 🎉</div>')};
+function ackDocs(ids){ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d){d.ackBy=me.name;d.ackAt=stamp()}});pushQ(()=>api('ack',{ids}));R.notif();badge()}
+const ackAll=()=>ackDocs(notifs().map(d=>d.id));
+/* --- ผู้รับของของหน่วยงาน --- */
+let ru=null;
+R.recvs=()=>{const unit=me.role==='admin'?(ru||(ru=Object.keys(UNITS)[0])):me.unit;const rs=recv.filter(r=>r.unit===unit);const nm=new Set(rs.map(r=>r.name));const cand=unitPeople(unit).filter(p=>!nm.has(p.name));
+ $('page').innerHTML=`<h2>ผู้รับของของหน่วย</h2><div class="sub">เพิ่มชื่อคนที่มารับของแทนหน่วยงาน พัสดุกดเลือกชื่อได้ทันที · ผู้รับตั้ง PIN 3 หลักเองตอนรับของครั้งแรก (ไม่ต้อง login ระบบ และหัวหน้าไม่รู้ PIN)</div>`+
+ (me.role==='admin'?`<div class="card"><select onchange="ru=this.value;R.recvs()">${Object.entries(UNITS).map(([k,v])=>`<option value="${k}"${k===unit?' selected':''}>${v}</option>`).join('')}</select></div>`:'')+
+ `<div class="card"><h3>รายชื่อผู้รับ (${rs.length})</h3>${rs.map(r=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--g-l)"><b style="flex:1;min-width:140px">${r.name}</b>${r.hasPin?'<span class="tag done">ตั้ง PIN แล้ว</span>':'<span class="tag pend">ยังไม่ตั้ง PIN</span>'}${r.hasPin?`<button class="btn sm gray" onclick="rstRcv(${r.id})">รีเซ็ต PIN</button>`:''}<button class="btn sm er" onclick="delRcv(${r.id})">ลบ</button></div>`).join('')||'<div class="mut">ยังไม่มีรายชื่อ</div>'}<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="rn" placeholder="ชื่อ-สกุลผู้รับ" style="flex:1;min-width:180px"><button class="btn" onclick="addRcv('${unit}',$('rn').value)">เพิ่ม</button></div></div>`+
+ (cand.length?`<div class="card"><h3>เพิ่มจากผู้ใช้ในหน่วย (รวมหัวหน้าหน่วย)</h3><div class="chips">${cand.map(p=>`<button class="chip" data-n="${p.name.replace(/"/g,'&quot;')}" onclick="addRcv('${unit}',this.dataset.n)">+ ${p.name}</button>`).join('')}</div></div>`:'')};
+async function addRcv(unit,n){n=String(n||'').trim();if(!n)return;try{await api('saveRecv',{unit,name:n});await reload(true);R.recvs()}catch(e){alert2(e.message)}}
+async function delRcv(id){try{await api('delRecv',{id});await reload(true);R.recvs()}catch(e){alert2(e.message)}}
+async function rstRcv(id){try{await api('resetRecvPin',{id});await reload(true);R.recvs();alert2('รีเซ็ต PIN แล้ว — ผู้รับตั้งใหม่ตอนรับของครั้งถัดไป')}catch(e){alert2(e.message)}}
+
 /* --- คลัง/รับของเข้า (ใช้ปุ่มตัวเลข) --- */
 R.stock=()=>{const low=ITEMS.filter(i=>i.stock!=null&&i.rop!=null&&i.stock<=i.rop);
  $('page').innerHTML=`<h2>${canRecv()?'รับของเข้าคลัง':'ของในคลัง'}</h2><div class="sub">${canRecv()?'ค้นหาของที่รับเข้า แล้วแตะเลือก':'ดูจำนวนคงเหลือ (การรับของเข้าคลังทำโดยเจ้าหน้าที่รับของ)'}</div>${low.length?`<div class="note">⚠ ใกล้หมด/ต่ำกว่าจุดสั่งซื้อ ${low.length} รายการ: ${low.map(i=>i.name+' ('+i.stock+')').join(', ')}</div>`:''}<div class="card" style="display:flex;gap:8px;flex-wrap:wrap"><input id="sfq" style="flex:1;min-width:180px;font-size:1.1em" placeholder="🔍 พิมพ์ชื่อของ เช่น กระดาษ" oninput="stockRows()"><label style="margin:0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="sft" style="width:auto" onchange="stockRows()"> เฉพาะที่นับสต็อก</label></div><div id="stl"></div><div class="card" style="overflow:auto"><h3>ความเคลื่อนไหวล่าสุด</h3><table><thead><tr><th>เวลา</th><th>รายการ</th><th>ประเภท</th><th class="num">จำนวน</th></tr></thead><tbody>${ledger.slice(0,10).map(m=>`<tr><td>${m.t}</td><td>${item(m.c).name}</td><td>${m.type}</td><td class="num">${m.q>0?'+':''}${m.q}</td></tr>`).join('')||'<tr><td colspan=4 class="mut">ยังไม่มี</td></tr>'}</tbody></table></div>`;stockRows()};
