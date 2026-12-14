@@ -11,6 +11,7 @@
 <title>เบิกของ — ระบบเบิกพัสดุ รพ.ร้องกวาง</title>
 <meta name="claude:search" content="Prototype ของเว็บเบิกพัสดุโรงพยาบาล ให้แต่ละหน่วยงานเลือกวัสดุสำนักงานและวัสดุงานบ้านจากรายการรหัสพัสดุ แล้วพิมพ์ใบเบิก A4 ที่มี QR code ให้คลังพัสดุสแกนตรวจและจ่ายของ มีการเข้าสู่ระบบด้วยอีเมลและ OTP ตามด้วย PIN และแดชบอร์ดสรุปการเบิกรายหน่วยงาน ธีมสีม่วงเทาพาสเทล คล้ายระบบเบิกจ่ายวัสดุ">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
@@ -85,7 +86,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--g-l);vertical-align:middle}tr:
   </div>
 </div>
 <div id="lock"><div class="box"><div style="font-size:34px">🔒</div><h3 id="lockWhy" style="margin:6px 0">ล็อกหน้าจอ</h3><p class="mut" id="lockMsg"></p><input id="lockPin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"><div class="err" id="lockErr"></div><button class="btn" style="width:100%;margin-top:8px" onclick="unlock()">ปลดล็อก</button><button class="btn gray sm" style="margin-top:10px" onclick="logout(true)">ออกจากระบบ</button></div></div>
-<div id="ver">v1.8.1 · เบิกของ ระบบเบิกพัสดุ รพ.ร้องกวาง</div>
+<div id="ver">v1.9 · เบิกของ ระบบเบิกพัสดุ รพ.ร้องกวาง</div>
 
 <!-- A4 SHEET -->
 <style>
@@ -341,6 +342,21 @@ const pUnit=k=>{const n=UNITS[k];pushQ(()=>api('saveUnit',{code:k,name:n}))};
 const pI=x=>{const it={...ITEMS[x]};pushQ(()=>api('saveItem',{item:it}))};
 function setPrice(x,v){const it=ITEMS[x],np=v===''?NaN:Math.round(parseFloat(v)*100)/100;if(isNaN(np)||np<0){alert2('ใส่ราคาเป็นตัวเลข');return R.catalog()}if(np===it.price)return;it.price=np;
  pushQ(()=>api('setPrice',{code:it.code,price:np}).then(()=>alert2('ปรับราคา '+it.code+' เป็น '+fmt(np)+' บาท · ใช้กับการจ่ายจากนี้ไป')))}
+let PIMP=[];
+async function impFile(inp){const f=inp.files[0];inp.value='';if(!f)return;
+ try{if(!window.XLSX)throw new Error('โหลดตัวอ่าน Excel ไม่สำเร็จ — ตรวจอินเทอร์เน็ต');
+  const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const v=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+  const hi=v.findIndex(r=>r.some(c=>String(c).trim()==='รหัสพัสดุ'));if(hi<0)throw new Error('ไม่พบหัวคอลัมน์ “รหัสพัสดุ”');
+  const h=v[hi].map(c=>String(c).trim()),ci=h.indexOf('รหัสพัสดุ');let pi=h.indexOf('ราคาล่าสุด');if(pi<0)pi=h.findIndex(c=>c.includes('ราคา')&&!c.includes('กลาง'));if(pi<0)throw new Error('ไม่พบคอลัมน์ “ราคาล่าสุด”');
+  const m={},nf=[];let skip=0;
+  v.slice(hi+1).forEach(r=>{const c=String(r[ci]).trim();if(!c||c==='รหัสพัสดุ')return;const pr=Number(String(r[pi]).replace(/,/g,''));if(!(pr>0)){skip++;return}if(!item(c)){nf.push(c);return}m[c]=Math.round(pr*100)/100});
+  const ch=Object.entries(m).filter(([c,pr])=>item(c).price!==pr);PIMP=ch.map(([code,price])=>({code,price,note:'นำเข้าจาก Excel'}));
+  $('phist').innerHTML=`<div class="card" style="overflow:auto"><h3>ตัวอย่างนำเข้าราคา: ${f.name}</h3><div class="mut" style="margin-bottom:8px">ราคาเปลี่ยน ${ch.length} รายการ · ราคาเท่าเดิม ${Object.keys(m).length-ch.length} · ข้าม (ไม่มีราคา/เป็น 0) ${skip} · ไม่พบรหัสในระบบ ${nf.length}${nf.length?' ('+nf.slice(0,8).join(', ')+(nf.length>8?'…':'')+')':''}</div>
+  ${ch.length?`<div style="max-height:40vh;overflow:auto"><table><thead><tr><th>รหัส</th><th>รายการ</th><th class="num">เดิม</th><th class="num">ใหม่</th></tr></thead><tbody>${ch.map(([c,pr])=>`<tr><td>${c}</td><td>${item(c).name}</td><td class="num">${item(c).price==null?'—':fmt(item(c).price)}</td><td class="num"><b>${fmt(pr)}</b></td></tr>`).join('')}</tbody></table></div><br><button class="btn" onclick="impGo()">ยืนยันนำเข้า ${ch.length} รายการ</button> `:''}<button class="btn sec" onclick="PIMP=[];$('phist').innerHTML=''">ยกเลิก</button></div>`;window.scrollTo(0,0)
+ }catch(e){alert2(e.message)}}
+function impGo(){const L=PIMP;PIMP=[];if(!L.length)return;$('phist').innerHTML='';L.forEach(x=>{item(x.code).price=x.price});R.catalog();
+ for(let i=0;i<L.length;i+=200){const part=L.slice(i,i+200);pushQ(()=>api('setPrice',{list:part}))}
+ pushQ(async()=>alert2('นำเข้าราคา '+L.length+' รายการแล้ว · ใช้กับการจ่ายจากนี้ไป'))}
 async function priceHist(c){try{const h=(await api('priceHist',{code:c})).hist;$('phist').innerHTML=`<div class="card" style="overflow:auto"><h3>ประวัติราคา ${c} ${item(c).name}</h3>${h.length?`<table><thead><tr><th>เมื่อ</th><th class="num">เดิม</th><th class="num">ใหม่</th><th>โดย</th></tr></thead><tbody>${h.map(x=>`<tr><td>${x.t}</td><td class="num">${x.old==null?'—':fmt(x.old)}</td><td class="num">${fmt(x.price)}</td><td>${x.by}</td></tr>`).join('')}</tbody></table>`:'<div class="mut">ยังไม่มีประวัติการปรับราคา</div>'}</div>`;window.scrollTo(0,0)}catch(e){alert2(e.message)}}
 async function syncUnits(){try{const r=await api('syncUnits');await reload(true);R.units();alert2('เพิ่มหน่วยใหม่จากระบบวันลา '+r.added+' หน่วย')}catch(e){alert2(e.message)}}
 const pSet=()=>{const v={...S};pushQ(()=>api('saveSet',{S:v}))};
@@ -359,7 +375,7 @@ function delU(i){const u=users[i];if(u.email===me.email)return alert2('ลบบ
 R.units=()=>{$('page').innerHTML=`<h2>หน่วยงาน</h2><div class="sub">รายชื่อเริ่มต้นดึงจากระบบวันลา (Staff.dept) — ปรับชื่อ เพิ่ม หรือลบเองได้ที่นี่</div><div class="card"><button class="btn sec" onclick="syncUnits()">🔄 ซิงค์หน่วยงานใหม่จากระบบวันลา</button></div><div class="card" style="overflow:auto"><table><thead><tr><th>รหัส</th><th>ชื่อหน่วยงาน</th><th class="num">ผู้ใช้</th><th class="num">ใบเบิก</th><th></th></tr></thead><tbody>${Object.entries(UNITS).map(([k,v])=>`<tr><td>${k}</td><td><input value="${v}" onchange="UNITS['${k}']=this.value;pUnit('${k}')"></td><td class="num">${users.filter(u=>u.unit===k).length}</td><td class="num">${docs.filter(d=>d.unit===k).length}</td><td><button class="btn sm er" onclick="delUnit('${k}')">ลบ</button></td></tr>`).join('')}</tbody></table></div><div class="card"><h3>เพิ่มหน่วยงาน</h3><div class="grid g2"><div><label>รหัส</label><input id="nn1" placeholder="D14"></div><div><label>ชื่อ</label><input id="nn2"></div></div><br><button class="btn" onclick="addUnit()">เพิ่ม</button></div>`};
 function addUnit(){const c=$('nn1').value.trim().toUpperCase(),n=$('nn2').value.trim();if(!c||!n||UNITS[c])return alert2('รหัสว่างหรือซ้ำ / ยังไม่ใส่ชื่อ');UNITS[c]=n;pUnit(c);R.units()}
 function delUnit(k){if(docs.some(d=>d.unit===k)||users.some(u=>u.unit===k))return alert2('ลบไม่ได้ — มีผู้ใช้หรือใบเบิกอ้างอิงอยู่');delete UNITS[k];pushQ(()=>api('delUnit',{code:k}));R.units()}
-R.catalog=()=>{$('page').innerHTML=`<h2>รายการพัสดุ ปี ${S.fy}</h2><div class="sub">${ITEMS.length} รายการ · แก้ชื่อ หน่วยนับ ราคา โควตา สต็อก จุดสั่งซื้อได้ · ปรับราคาได้ตลอดปีงบ ใบที่จ่ายแล้วคงราคาเดิม (กดปุ่ม “ราคา” ดูประวัติ)</div><div id="phist"></div>
+R.catalog=()=>{$('page').innerHTML=`<h2>รายการพัสดุ ปี ${S.fy}</h2><div class="sub">${ITEMS.length} รายการ · แก้ชื่อ หน่วยนับ ราคา โควตา สต็อก จุดสั่งซื้อได้ · ปรับราคาได้ตลอดปีงบ ใบที่จ่ายแล้วคงราคาเดิม (กดปุ่ม “ราคา” ดูประวัติ)</div><div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sec" onclick="$('pfile').click()">📥 นำเข้าราคาจาก Excel</button><span class="mut">ไฟล์ต้องมีคอลัมน์ “รหัสพัสดุ” และ “ราคาล่าสุด” · ดูตัวอย่างก่อนยืนยัน</span><input type="file" id="pfile" accept=".xlsx,.xls,.csv" hidden onchange="impFile(this)"></div><div id="phist"></div>
  <div class="card"><h3>เพิ่มรายการใหม่</h3><div class="grid g4"><div><label>รหัส</label><input id="ni1"></div><div><label>ชื่อรายการ</label><input id="ni2"></div><div><label>หน่วยนับ</label><input id="ni3"></div></div><br><button class="btn" onclick="addItem()">เพิ่มรายการ</button></div>
  <div class="card" style="overflow:auto;max-height:65vh;padding:6px 8px"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วย</th><th>ราคา/หน่วย</th><th>โควตา/เดือน/หน่วย</th><th>สต็อก</th><th>จุดสั่งซื้อ</th><th></th></tr></thead><tbody>${ITEMS.map((i,x)=>`<tr><td>${i.code}</td><td><input value="${i.name}" style="min-width:220px" onchange="ITEMS[${x}].name=this.value;pI(${x})"></td><td><input value="${i.unit}" style="width:100px" onchange="ITEMS[${x}].unit=this.value;pI(${x})"></td>${['price','q','stock','rop'].map(f=>`<td><input class="qty" style="width:84px" type="number" min="0" value="${i[f]??''}" placeholder="${f==='price'?'รอราคา':'—'}" onchange="${f==='price'?`setPrice(${x},this.value)`:`ITEMS[${x}].${f}=this.value===''?null:parseFloat(this.value);pI(${x})`}"></td>`).join('')}<td style="white-space:nowrap"><button class="btn sec sm" onclick="priceHist('${i.code}')">ราคา</button> <button class="btn sm er" onclick="delItem(${x})">ลบ</button></td></tr>`).join('')}</tbody></table></div>`};
 function addItem(){const c=$('ni1').value.trim(),n=$('ni2').value.trim(),u=$('ni3').value.trim();if(!c||!n||!u||item(c))return alert2('กรอกให้ครบ / รหัสซ้ำ');const ni={code:c,name:n,unit:u,price:null,q:null,stock:null,rop:null};ITEMS.push(ni);ITEMS.sort((a,b)=>a.code.localeCompare(b.code));pushQ(()=>api('saveItem',{item:ni}));R.catalog()}
