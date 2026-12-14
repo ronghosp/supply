@@ -34,6 +34,7 @@ label{font-size:13px;color:var(--g);display:block;margin:10px 0 4px}
 .card{background:var(--card);border-radius:16px;padding:18px;box-shadow:0 1px 8px rgba(111,95,163,.08);margin-bottom:16px}
 h2{margin:0 0 4px;font-size:22px;color:var(--p-d)}h3{margin:0 0 10px;font-size:16px;color:var(--g)}
 .sub{color:var(--g);font-size:13px;margin-bottom:16px}
+.cats{display:flex;gap:8px;flex-wrap:wrap;width:100%}.cats .btn{border-radius:20px;padding:8px 14px;font-size:14px}.catrow td{background:var(--p-xl);color:var(--p-d);font-weight:600;padding:6px 10px}
 .tag{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:500}
 .tag.pend{background:var(--wn-l);color:#a0732a}.tag.done{background:var(--ok-l);color:#3f7a5e}.tag.part{background:#efe3f7;color:#7d4a9a}.tag.rej{background:var(--er-l);color:#a24f5b}.tag.role{background:var(--p-l);color:var(--p-d)}
 table{width:100%;border-collapse:collapse}th{background:var(--p-xl);color:var(--p-d);text-align:left;font-weight:600;padding:9px 10px;font-size:13px}
@@ -84,7 +85,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--g-l);vertical-align:middle}tr:
   </div>
 </div>
 <div id="lock"><div class="box"><div style="font-size:34px">🔒</div><h3 id="lockWhy" style="margin:6px 0">ล็อกหน้าจอ</h3><p class="mut" id="lockMsg"></p><input id="lockPin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"><div class="err" id="lockErr"></div><button class="btn" style="width:100%;margin-top:8px" onclick="unlock()">ปลดล็อก</button><button class="btn gray sm" style="margin-top:10px" onclick="logout(true)">ออกจากระบบ</button></div></div>
-<div id="ver">v1.6 · เบิกของ ระบบเบิกพัสดุ รพ.ร้องกวาง</div>
+<div id="ver">v1.8.1 · เบิกของ ระบบเบิกพัสดุ รพ.ร้องกวาง</div>
 
 <!-- A4 SHEET -->
 <style>
@@ -103,7 +104,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--g-l);vertical-align:middle}tr:
 <script>
 /* ===== DATA (โหลดจากเซิร์ฟเวอร์ Apps Script) ===== */
 const API_URL='https://script.google.com/macros/s/AKfycbzKnPrXrBQ-EzDizCu81rF1QqioAhVfX7SuS8u5W0y4HKw2wGH1ITrVWIr4-yOuI7jM/exec';
-const CATS={'1':'เครื่องเขียน/วัสดุสำนักงาน','2':'วัสดุงานบ้านงานครัว','3':'หมึกพิมพ์'};
+const CATS={'1':'วัสดุสำนักงาน','2':'วัสดุงานบ้านงานครัว','3':'วัสดุคอมพิวเตอร์'};
 const ROLES={unit:'เจ้าหน้าที่หน่วยงาน',head:'หัวหน้าหน่วย',store:'พัสดุ (จ่ายของ)',stockin:'พัสดุ (รับของเข้าคลัง)',admin:'Admin',exec:'ผู้บริหาร'};
 const MON=['ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.'];
 const WHY=['ของหมด/ไม่มีในคลัง','รอสั่งซื้อ','เกินสิทธิ์/เกินโควตา','ขอเกินความจำเป็น','อื่น ๆ'];
@@ -113,6 +114,7 @@ let CUR=0,S={quotaMode:'warn',otpDays:30,pinHours:4,idleMin:15,fy:2570};
 let recv=[],ITEMS=[],UNITS={},users=[],requests=[],logs=[],docs=[],ledger=[],quotaU={},PUB=null,SES=null,Q=Promise.resolve(),needReload=false,lastApi=0,lastBoot=0,RID=null;
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const item=c=>ITEMS.find(i=>i.code===c);
+const lv=l=>{const a=+l.amt||0;return a>0?a:(l.issued||0)*((item(l.code)||{}).price||0)}; // มูลค่าจ่าย = ราคา ณ วันจ่าย (amt จากเซิร์ฟเวอร์)
 const $=id=>document.getElementById(id);
 const stamp=()=>{const d=new Date();return d.getDate()+'/'+(d.getMonth()+1)+'/'+String(d.getFullYear()+543).slice(2)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const log=()=>{};
@@ -183,14 +185,17 @@ const used=(u,c,mi)=>docs.filter(d=>d.unit===u&&d.mi===mi&&['await','pending','d
 /* --- สร้างใบเบิก --- */
 R.new=()=>{
  $('page').innerHTML=`<h2>สร้างใบเบิกพัสดุ</h2><div class="sub">หน่วยงาน: ${UNITS[me.unit]} · ${me.role==='head'?'หัวหน้าหน่วยสร้างแล้วอนุมัติอัตโนมัติ':'ส่งแล้วรอหัวหน้าหน่วยอนุมัติ ก่อนเข้าคิวพัสดุ'}</div>
- <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="repeatLast()">🔁 เบิกซ้ำจากใบล่าสุด</button><input id="fq" style="flex:1;min-width:180px" placeholder="🔍 ค้นหาชื่อ/รหัสพัสดุ" value="${fq}" oninput="fq=this.value;filt()"><select style="width:auto" onchange="fcat=this.value;filt()"><option value="all">ทุกหมวด</option>${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${fcat===k?' selected':''}>${k}xxx ${v}</option>`).join('')}</select></div></div>
+ <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="repeatLast()">🔁 เบิกซ้ำจากใบล่าสุด</button><input id="fq" style="flex:1;min-width:180px" placeholder="🔍 ค้นหาชื่อ/รหัสพัสดุ" value="${fq}" oninput="fq=this.value;filt()"></div><div class="cats" id="cats" style="margin-top:10px"></div></div>
  <div class="card" style="padding:6px 8px"><div style="overflow:auto;max-height:55vh"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วย</th><th>สิทธิ์เดือนนี้</th><th>จำนวนที่เบิก</th></tr></thead><tbody id="itb"></tbody></table></div></div>
  <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b id="cn">เลือกแล้ว ${Object.keys(cart).length} รายการ</b><input id="cnote" placeholder="หมายเหตุ (ถ้ามี)" style="flex:1;min-width:160px"><button class="btn" onclick="submitDoc()">ส่งใบเบิก</button></div>`;filt()}
-function filt(){const rows=ITEMS.filter(i=>(fcat==='all'||i.code[0]===fcat)&&(!fq||(i.name+i.code).includes(fq)));
- $('itb').innerHTML=rows.map(i=>{const q=quotaOf(me.unit,i.code),rem=q==null?null:q-used(me.unit,i.code,CUR);
+function setCat(k){fcat=k;filt()}
+function filt(){const m=i=>!fq||(i.name+i.code).includes(fq);
+ $('cats').innerHTML=[['all','ทั้งหมด',ITEMS.filter(m).length],...Object.entries(CATS).map(([k,v])=>[k,v,ITEMS.filter(i=>i.code[0]===k&&m(i)).length])].map(([k,v,n])=>`<button class="btn${fcat===k?'':' sec'}" onclick="setCat('${k}')">${v} (${n})</button>`).join('');
+ const rows=ITEMS.filter(i=>(fcat==='all'||i.code[0]===fcat)&&m(i));let lastC='';
+ $('itb').innerHTML=rows.map(i=>{const hd=fcat==='all'&&i.code[0]!==lastC?(lastC=i.code[0],`<tr class="catrow"><td colspan=5>${CATS[lastC]||'อื่น ๆ'}</td></tr>`):'';const q=quotaOf(me.unit,i.code),rem=q==null?null:q-used(me.unit,i.code,CUR);
   const qt=q==null?'<span class="mut">ไม่จำกัด</span>':`<span class="${rem<=0?'neg':'mut'}">เหลือ ${Math.max(0,rem)} / ${q}</span>`;
   const oos=i.stock!=null&&i.stock<=0?' <span class="tag rej">หมดสต็อก</span>':'';
-  return `<tr><td>${i.code}</td><td>${i.name}${oos}</td><td class="mut">${i.unit}</td><td>${qt}</td><td style="white-space:nowrap"><button class="st sm" onclick="stepQ('${i.code}',-1,${rem==null?'null':rem})">−</button><input class="qty${rem!=null&&(cart[i.code]||0)>rem?' over':''}" id="q${i.code}" type="number" min="0" value="${cart[i.code]||''}" oninput="setQ('${i.code}',this.value,${rem==null?'null':rem})"><button class="st sm" onclick="stepQ('${i.code}',1,${rem==null?'null':rem})">+</button></td></tr>`}).join('')||'<tr><td colspan=5 class="mut">ไม่พบรายการ</td></tr>'}
+  return hd+`<tr><td>${i.code}</td><td>${i.name}${oos}</td><td class="mut">${i.unit}</td><td>${qt}</td><td style="white-space:nowrap"><button class="st sm" onclick="stepQ('${i.code}',-1,${rem==null?'null':rem})">−</button><input class="qty${rem!=null&&(cart[i.code]||0)>rem?' over':''}" id="q${i.code}" type="number" min="0" value="${cart[i.code]||''}" oninput="setQ('${i.code}',this.value,${rem==null?'null':rem})"><button class="st sm" onclick="stepQ('${i.code}',1,${rem==null?'null':rem})">+</button></td></tr>`}).join('')||'<tr><td colspan=5 class="mut">ไม่พบรายการ</td></tr>'}
 function stepQ(c,d,rem){const v=Math.max(0,(cart[c]||0)+d);$('q'+c).value=v||'';setQ(c,v,rem)}
 function repeatLast(){const l=docs.filter(d=>d.unit===me.unit&&d.status!=='headrej').pop();if(!l)return alert2('ยังไม่มีใบเดิมของหน่วยนี้');cart={};l.lines.forEach(x=>cart[x.code]=x.qty);R.new();alert2('ใส่รายการจากใบ '+l.no+' แล้ว — แก้จำนวนได้')}
 function setQ(c,v,rem){v=parseInt(v);if(v>0)cart[c]=v;else delete cart[c];$('cn').textContent='เลือกแล้ว '+Object.keys(cart).length+' รายการ';const e=$('q'+c);if(e)e.classList.toggle('over',rem!=null&&(cart[c]||0)>rem)}
@@ -320,8 +325,8 @@ function rcvItem(c){const it=item(c);$('page').innerHTML=`<h2>${it.name}</h2><di
 R.dash=()=>{const ok=d=>d.status==='done'||d.status==='partial';const L=docs.filter(d=>ok(d)&&(dm==='all'||d.mi==dm));const inM=docs.filter(d=>dm==='all'||d.mi==dm);
  const nP=inM.filter(d=>d.status==='partial').length,nR=inM.filter(d=>d.status==='rej'||d.status==='headrej').length,nW=inM.filter(d=>d.status==='pending'||d.status==='await').length;let rq=0;inM.filter(d=>ok(d)||d.status==='rej').forEach(d=>d.lines.forEach(l=>rq+=l.qty));
  const by={},it={},mo=Array(12).fill(0).map(()=>({docs:0,qty:0,val:0}));let tq=0,tv=0;
- docs.filter(ok).forEach(d=>{const m=mo[d.mi];m.docs++;d.lines.forEach(l=>{m.qty+=l.issued;m.val+=l.issued*(item(l.code).price||0)})});
- L.forEach(d=>{by[d.unit]=by[d.unit]||{docs:0,qty:0};by[d.unit].docs++;d.lines.forEach(l=>{by[d.unit].qty+=l.issued;tq+=l.issued;tv+=l.issued*(item(l.code).price||0);it[l.code]=(it[l.code]||0)+l.issued})});
+ docs.filter(ok).forEach(d=>{const m=mo[d.mi];m.docs++;d.lines.forEach(l=>{m.qty+=l.issued;m.val+=lv(l)})});
+ L.forEach(d=>{by[d.unit]=by[d.unit]||{docs:0,qty:0};by[d.unit].docs++;d.lines.forEach(l=>{by[d.unit].qty+=l.issued;tq+=l.issued;tv+=lv(l);it[l.code]=(it[l.code]||0)+l.issued})});
  const ub=Object.entries(by).sort((a,b)=>b[1].docs-a[1].docs),mx=Math.max(1,...ub.map(x=>x[1].docs)),top=Object.entries(it).sort((a,b)=>b[1]-a[1]).slice(0,10),tmx=Math.max(1,...top.map(x=>x[1]));
  const lowN=ITEMS.filter(i=>i.stock!=null&&i.rop!=null&&i.stock<=i.rop).length,boN=docs.reduce((s,d)=>s+(d.status==='partial'?d.lines.filter(l=>l.back>0).length:0),0);
  $('page').innerHTML=`<h2>สรุปการเบิกพัสดุ</h2><div class="sub">ยอดจ่ายนับเฉพาะใบที่จ่ายครบหรือจ่ายไม่ครบ (ตามจำนวนที่จ่ายจริง) · ข้อมูลตัวอย่าง</div><div class="card"><select style="width:auto" onchange="dm=this.value;R.dash()"><option value="all">ทั้งปีงบประมาณ ${S.fy}</option>${MON.map((m,i)=>`<option value="${i}"${dm==i?' selected':''}>${m}</option>`).join('')}</select></div>
@@ -334,6 +339,9 @@ function csv(){const t='เดือน,หน่วยงาน,รหัสพ
 const pu=i=>{const u={...users[i]};pushQ(()=>api('saveUser',{user:u}))};
 const pUnit=k=>{const n=UNITS[k];pushQ(()=>api('saveUnit',{code:k,name:n}))};
 const pI=x=>{const it={...ITEMS[x]};pushQ(()=>api('saveItem',{item:it}))};
+function setPrice(x,v){const it=ITEMS[x],np=v===''?NaN:Math.round(parseFloat(v)*100)/100;if(isNaN(np)||np<0){alert2('ใส่ราคาเป็นตัวเลข');return R.catalog()}if(np===it.price)return;it.price=np;
+ pushQ(()=>api('setPrice',{code:it.code,price:np}).then(()=>alert2('ปรับราคา '+it.code+' เป็น '+fmt(np)+' บาท · ใช้กับการจ่ายจากนี้ไป')))}
+async function priceHist(c){try{const h=(await api('priceHist',{code:c})).hist;$('phist').innerHTML=`<div class="card" style="overflow:auto"><h3>ประวัติราคา ${c} ${item(c).name}</h3>${h.length?`<table><thead><tr><th>เมื่อ</th><th class="num">เดิม</th><th class="num">ใหม่</th><th>โดย</th></tr></thead><tbody>${h.map(x=>`<tr><td>${x.t}</td><td class="num">${x.old==null?'—':fmt(x.old)}</td><td class="num">${fmt(x.price)}</td><td>${x.by}</td></tr>`).join('')}</tbody></table>`:'<div class="mut">ยังไม่มีประวัติการปรับราคา</div>'}</div>`;window.scrollTo(0,0)}catch(e){alert2(e.message)}}
 async function syncUnits(){try{const r=await api('syncUnits');await reload(true);R.units();alert2('เพิ่มหน่วยใหม่จากระบบวันลา '+r.added+' หน่วย')}catch(e){alert2(e.message)}}
 const pSet=()=>{const v={...S};pushQ(()=>api('saveSet',{S:v}))};
 const nAdmin=()=>users.filter(u=>u.role==='admin'&&u.active).length;
@@ -351,9 +359,9 @@ function delU(i){const u=users[i];if(u.email===me.email)return alert2('ลบบ
 R.units=()=>{$('page').innerHTML=`<h2>หน่วยงาน</h2><div class="sub">รายชื่อเริ่มต้นดึงจากระบบวันลา (Staff.dept) — ปรับชื่อ เพิ่ม หรือลบเองได้ที่นี่</div><div class="card"><button class="btn sec" onclick="syncUnits()">🔄 ซิงค์หน่วยงานใหม่จากระบบวันลา</button></div><div class="card" style="overflow:auto"><table><thead><tr><th>รหัส</th><th>ชื่อหน่วยงาน</th><th class="num">ผู้ใช้</th><th class="num">ใบเบิก</th><th></th></tr></thead><tbody>${Object.entries(UNITS).map(([k,v])=>`<tr><td>${k}</td><td><input value="${v}" onchange="UNITS['${k}']=this.value;pUnit('${k}')"></td><td class="num">${users.filter(u=>u.unit===k).length}</td><td class="num">${docs.filter(d=>d.unit===k).length}</td><td><button class="btn sm er" onclick="delUnit('${k}')">ลบ</button></td></tr>`).join('')}</tbody></table></div><div class="card"><h3>เพิ่มหน่วยงาน</h3><div class="grid g2"><div><label>รหัส</label><input id="nn1" placeholder="D14"></div><div><label>ชื่อ</label><input id="nn2"></div></div><br><button class="btn" onclick="addUnit()">เพิ่ม</button></div>`};
 function addUnit(){const c=$('nn1').value.trim().toUpperCase(),n=$('nn2').value.trim();if(!c||!n||UNITS[c])return alert2('รหัสว่างหรือซ้ำ / ยังไม่ใส่ชื่อ');UNITS[c]=n;pUnit(c);R.units()}
 function delUnit(k){if(docs.some(d=>d.unit===k)||users.some(u=>u.unit===k))return alert2('ลบไม่ได้ — มีผู้ใช้หรือใบเบิกอ้างอิงอยู่');delete UNITS[k];pushQ(()=>api('delUnit',{code:k}));R.units()}
-R.catalog=()=>{$('page').innerHTML=`<h2>รายการพัสดุ ปี ${S.fy}</h2><div class="sub">${ITEMS.length} รายการ · แก้ชื่อ หน่วยนับ ราคา โควตา สต็อก จุดสั่งซื้อได้ · ราคาเว้นว่างไว้ก่อน รอคุยกับพัสดุ</div>
+R.catalog=()=>{$('page').innerHTML=`<h2>รายการพัสดุ ปี ${S.fy}</h2><div class="sub">${ITEMS.length} รายการ · แก้ชื่อ หน่วยนับ ราคา โควตา สต็อก จุดสั่งซื้อได้ · ปรับราคาได้ตลอดปีงบ ใบที่จ่ายแล้วคงราคาเดิม (กดปุ่ม “ราคา” ดูประวัติ)</div><div id="phist"></div>
  <div class="card"><h3>เพิ่มรายการใหม่</h3><div class="grid g4"><div><label>รหัส</label><input id="ni1"></div><div><label>ชื่อรายการ</label><input id="ni2"></div><div><label>หน่วยนับ</label><input id="ni3"></div></div><br><button class="btn" onclick="addItem()">เพิ่มรายการ</button></div>
- <div class="card" style="overflow:auto;max-height:65vh;padding:6px 8px"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วย</th><th>ราคา/หน่วย</th><th>โควตา/เดือน/หน่วย</th><th>สต็อก</th><th>จุดสั่งซื้อ</th><th></th></tr></thead><tbody>${ITEMS.map((i,x)=>`<tr><td>${i.code}</td><td><input value="${i.name}" style="min-width:220px" onchange="ITEMS[${x}].name=this.value;pI(${x})"></td><td><input value="${i.unit}" style="width:100px" onchange="ITEMS[${x}].unit=this.value;pI(${x})"></td>${['price','q','stock','rop'].map(f=>`<td><input class="qty" style="width:84px" type="number" min="0" value="${i[f]??''}" placeholder="${f==='price'?'รอราคา':'—'}" onchange="ITEMS[${x}].${f}=this.value===''?null:parseFloat(this.value);pI(${x})"></td>`).join('')}<td><button class="btn sm er" onclick="delItem(${x})">ลบ</button></td></tr>`).join('')}</tbody></table></div>`};
+ <div class="card" style="overflow:auto;max-height:65vh;padding:6px 8px"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วย</th><th>ราคา/หน่วย</th><th>โควตา/เดือน/หน่วย</th><th>สต็อก</th><th>จุดสั่งซื้อ</th><th></th></tr></thead><tbody>${ITEMS.map((i,x)=>`<tr><td>${i.code}</td><td><input value="${i.name}" style="min-width:220px" onchange="ITEMS[${x}].name=this.value;pI(${x})"></td><td><input value="${i.unit}" style="width:100px" onchange="ITEMS[${x}].unit=this.value;pI(${x})"></td>${['price','q','stock','rop'].map(f=>`<td><input class="qty" style="width:84px" type="number" min="0" value="${i[f]??''}" placeholder="${f==='price'?'รอราคา':'—'}" onchange="${f==='price'?`setPrice(${x},this.value)`:`ITEMS[${x}].${f}=this.value===''?null:parseFloat(this.value);pI(${x})`}"></td>`).join('')}<td style="white-space:nowrap"><button class="btn sec sm" onclick="priceHist('${i.code}')">ราคา</button> <button class="btn sm er" onclick="delItem(${x})">ลบ</button></td></tr>`).join('')}</tbody></table></div>`};
 function addItem(){const c=$('ni1').value.trim(),n=$('ni2').value.trim(),u=$('ni3').value.trim();if(!c||!n||!u||item(c))return alert2('กรอกให้ครบ / รหัสซ้ำ');const ni={code:c,name:n,unit:u,price:null,q:null,stock:null,rop:null};ITEMS.push(ni);ITEMS.sort((a,b)=>a.code.localeCompare(b.code));pushQ(()=>api('saveItem',{item:ni}));R.catalog()}
 function delItem(x){const c=ITEMS[x].code;if(docs.some(d=>d.lines.some(l=>l.code===c)))return alert2('ลบไม่ได้ — มีใบเบิกใช้รายการนี้แล้ว');ITEMS.splice(x,1);pushQ(()=>api('delItem',{code:c}));R.catalog()}
 let qu='D01';
