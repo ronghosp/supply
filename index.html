@@ -15,6 +15,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>window.DEMO=/[?&]demo\b/.test(location.search);if(DEMO)document.write('<script src="demo.js?v=1.19.0"><\/script>')</script>
 <style>
 :root{--bg:#f5f2f9;--card:#fff;--p:#8f7fc0;--p-d:#6f5fa3;--p-l:#e9e3f5;--p-xl:#f3effa;--g:#6c667a;--g-l:#e4e1ea;--tx:#35313f;--ok:#7fb69a;--ok-l:#e2f2ea;--wn:#e0b36a;--wn-l:#fbf0dc;--er:#d98a95;--er-l:#fae6e9}
 *{box-sizing:border-box}
@@ -89,6 +90,11 @@ td{padding:8px 10px;border-bottom:1px solid var(--g-l);vertical-align:middle}tr:
 <div id="ver"></div>
 
 <style>
+/* v1.19.0: โหมดทดลอง + ยอดใช้ปีก่อน */
+#demoBar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:95;background:#fff3cd;color:#664d03;border:1px solid #f1d68a;border-radius:22px;padding:6px 8px 6px 14px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);display:flex;gap:8px;align-items:center;white-space:nowrap}
+#demoBar button{border:0;background:#664d03;color:#fff;border-radius:16px;padding:5px 12px;font:inherit;cursor:pointer}
+body.demo #main{padding-bottom:80px}body.demo #ver{bottom:56px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 /* v1.18.0: หน้าจอพัสดุแบบปุ่มใหญ่ + สแกนขึ้น shelf + ใบสั่งซื้อ + ป้าย QR */
 #app.big{font-size:16.5px}
 .bigbtn{display:block;width:100%;border:0;border-radius:16px;padding:16px 18px;margin:10px 0;background:var(--p);color:#fff;font-size:19px;font-weight:600;cursor:pointer;text-align:center;line-height:1.35}
@@ -162,19 +168,19 @@ const inFY=d=>!d.fy||d.fy===S.fy; // ใบของปีงบปัจจุ�
 const fmt=n=>Number(n).toLocaleString('th-TH',{maximumFractionDigits:2});
 async function api(a,p){
  if(API_URL.startsWith('__')||API_URL.startsWith('PASTE'))throw Object.assign(new Error('ยังไม่ได้ตั้งค่าที่อยู่ API (ดู SETUP.md ขั้นที่ 5)'),{code:'CFG'});
- let j;try{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({a,s:SES,...p})});j=await r.json()}catch(e){throw Object.assign(new Error('ติดต่อเซิร์ฟเวอร์ไม่ได้ — ตรวจสัญญาณอินเทอร์เน็ต'),{code:'NET'})}
+ let j;try{if(window.DEMO){if(!window.DEMOAPI)throw new Error('demo');j=await DEMOAPI.call({a,s:SES,...p})}else{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({a,s:SES,...p})});j=await r.json()}}catch(e){throw Object.assign(new Error('ติดต่อเซิร์ฟเวอร์ไม่ได้ — ตรวจสัญญาณอินเทอร์เน็ต'),{code:'NET'})}
  lastApi=Date.now();
  if(!j.ok){if(j.err==='LOCK'&&me)lockNow(j.msg);else if(j.err==='NOSESS'&&me)forceLogin(j.msg);throw Object.assign(new Error(j.msg||'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง'),{code:j.err})}
  return j}
 function pushQ(fn){Q=Q.then(fn).catch(e=>{if(e.code==='LOCK')needReload=true;else if(e.code!=='NOSESS'){alert2('บันทึกไม่สำเร็จ: '+e.message);reload(true).then(()=>{if(page&&R[page])R[page]()})}});return Q}
 function pushDoc(d,proof,iproof){return pushQ(async()=>{const r=await api('saveDoc',{doc:d,proof,iproof});Object.assign(d,r.doc);if(r.stock)Object.entries(r.stock).forEach(([c,v])=>{const it=item(c);if(it)it.stock=v})})}
-const WEBV='v1.18.0';let SRV='';
+const WEBV='v1.19.0';let SRV='';
 function showVer(){const t='เว็บ '+WEBV+(SRV?' · ระบบหลังบ้าน '+SRV:'');['ver','sver','tver'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=t});const v=document.getElementById('ver');if(v)v.style.display=me?'none':''}
-function applyBoot(j){const pp=(me&&me.role==='store')?docs.filter(d=>d.status==='pending').length:-1;SRV=j.ver||SRV;me=j.me;S=j.S;CUR=j.cur.mi;UNITS=j.units;ITEMS=j.items;quotaU=j.quota;users=j.users||[];MATES=j.mates||[];docs=j.docs;ledger=j.ledger||[];PO=j.po||{list:[],noPO:[],off:true,old:true};requests=j.requests||[];recv=j.recv||[];lastBoot=Date.now();try{badge()}catch(e){}if(pp>=0){const n=docs.filter(d=>d.status==='pending').length;if(n>pp)setTimeout(()=>alert2('📥 มีใบเบิกใหม่รอรับรายการ '+(n-pp)+' ใบ'),400)}}
+function applyBoot(j){const pp=(me&&me.role==='store')?docs.filter(d=>d.status==='pending').length:-1;SRV=j.ver||SRV;me=j.me;S=j.S;CUR=j.cur.mi;UNITS=j.units;ITEMS=j.items;quotaU=j.quota;users=j.users||[];MATES=j.mates||[];docs=j.docs;ledger=j.ledger||[];PO=j.po||{list:[],noPO:[],off:true,old:true};setUse(j.usage);requests=j.requests||[];recv=j.recv||[];lastBoot=Date.now();try{badge()}catch(e){}if(pp>=0){const n=docs.filter(d=>d.status==='pending').length;if(n>pp)setTimeout(()=>alert2('📥 มีใบเบิกใหม่รอรับรายการ '+(n-pp)+' ใบ'),400)}}
 async function reload(silent){try{await Q}catch(e){}const j=await api('boot');applyBoot(j);needReload=false;if(!silent&&page&&R[page])R[page]()}
 let me=null,pinUntil=0,lastAct=0,tmpUser=null,cart={},page='',locked=false,lockTry=0,fcat='all',fq='',dm='all';
 const IDLE=()=>S.idleMin*60e3;
-function loginView(step,msg){
+function loginView(step,msg){if(window.DEMO&&window.DEMOAPI&&step==='email')return demoLogin(msg);
  const b=$('loginBox');let h='<div class="logo" style="background:none"><img src="icon.svg?v=1.5" alt="เบิกของ" style="width:100%;height:100%;border-radius:inherit"></div><h2>ระบบเบิกพัสดุ</h2><div class="sub">โรงพยาบาลร้องกวาง · ปีงบประมาณ '+S.fy+'</div>';
  if(step==='email')h+=`<label>อีเมล Gmail ที่ได้รับสิทธิ์</label><input id="em" type="email" placeholder="name@gmail.com" value="${ea(LS.get('last_email')||'')}" onkeydown="if(event.key==='Enter')sendOtp()"><div class="err" id="le">${esc(msg||'')}</div><button class="btn" style="width:100%" onclick="sendOtp()">ถัดไป</button><div style="text-align:center;margin-top:12px"><a style="color:var(--p-d);cursor:pointer;font-size:13px" onclick="loginView('req')">ยังไม่มีสิทธิ์? ขอสิทธิ์เข้าใช้งาน</a></div>`;
  if(step==='otp')h+=`<p class="mut">ส่งรหัส OTP 6 หลักไปที่ <b>${esc(tmpUser.email)}</b> แล้ว (ใช้ได้ 10 นาที)<br>ยืนยันแล้วเครื่องนี้จำไว้ ${S.otpDays} วัน</p><label>รหัส OTP</label><input id="otp" inputmode="numeric" maxlength="6" class="pin" onkeydown="if(event.key==='Enter')chkOtp()"><div class="err" id="le">${esc(msg||'')}</div><button class="btn" style="width:100%" onclick="chkOtp()">ยืนยัน OTP</button><div style="text-align:center;margin-top:10px"><a style="color:var(--g);cursor:pointer;font-size:13px" onclick="loginView('email')">กลับ</a></div>`;
@@ -207,11 +213,11 @@ window.addEventListener('hashchange',handleHash);
 
 /* ===== APP SHELL ===== */
 const MENU={unit:[['new','📝','สร้างใบเบิก'],['mine','📄','ใบเบิกของหน่วยงาน']],
- head:[['approve','✅','รออนุมัติ'],['notif','🔔','ของถึงแล้ว'],['new','📝','สร้างใบเบิก'],['mine','📄','ใบเบิกของหน่วยงาน'],['recvs','🧑‍🤝‍🧑','ผู้รับของ']],
- store:[['home','🏠','หน้าหลัก'],['todo','📥','ใบรอจ่าย'],['scan','📷','เปิดใบเบิก'],['shelf','📲','สแกนของขึ้น shelf'],['po','📑','ยันยอดของที่สั่ง'],['back','⏳','ค้างจ่าย (เก่า)'],['stock','📦','ดูของในคลัง'],['qrprint','🏷','พิมพ์ QR ติด shelf'],['all','📄','ใบเบิกทั้งหมด'],['dash','📊','สรุปการเบิก']],
- admin:[['dash','📊','สรุปการเบิก'],['users','👥','ผู้ใช้/สิทธิ์'],['units','🏥','หน่วยงาน'],['recvs','🧑‍🤝‍🧑','ผู้รับของ'],['catalog','🗂','รายการพัสดุ'],['quota','🎯','โควตา'],['stock','📦','คลัง/สต็อก'],['po','📑','ใบสั่งซื้อ/ยันยอด'],['shelf','📲','สแกนของขึ้น shelf'],['qrprint','🏷','พิมพ์ QR ติด shelf'],['settings','⚙️','ตั้งค่าระบบ'],['all','📄','ใบเบิกทั้งหมด'],['log','🧾','Log']],
+ head:[['approve','✅','รออนุมัติ'],['notif','🔔','ของถึงแล้ว'],['new','📝','สร้างใบเบิก'],['mine','📄','ใบเบิกของหน่วยงาน'],['recvs','🧑‍🤝‍🧑','ผู้รับของ'],['usage','📈','ยอดใช้ของหน่วยงาน']],
+ store:[['home','🏠','หน้าหลัก'],['todo','📥','ใบรอจ่าย'],['scan','📷','เปิดใบเบิก'],['shelf','📲','สแกนของขึ้น shelf'],['po','📑','ยันยอดของที่สั่ง'],['back','⏳','ค้างจ่าย (เก่า)'],['stock','📦','ดูของในคลัง'],['qrprint','🏷','พิมพ์ QR ติด shelf'],['all','📄','ใบเบิกทั้งหมด'],['dash','📊','สรุปการเบิก'],['usage','📈','ยอดใช้เทียบปีก่อน']],
+ admin:[['dash','📊','สรุปการเบิก'],['users','👥','ผู้ใช้/สิทธิ์'],['units','🏥','หน่วยงาน'],['recvs','🧑‍🤝‍🧑','ผู้รับของ'],['catalog','🗂','รายการพัสดุ'],['quota','🎯','โควตา'],['usage','📈','ยอดใช้ปีก่อน/นำเข้า'],['stock','📦','คลัง/สต็อก'],['po','📑','ใบสั่งซื้อ/ยันยอด'],['shelf','📲','สแกนของขึ้น shelf'],['qrprint','🏷','พิมพ์ QR ติด shelf'],['settings','⚙️','ตั้งค่าระบบ'],['all','📄','ใบเบิกทั้งหมด'],['log','🧾','Log']],
  stockin:[['stock','📦','รับของเข้าคลัง'],['po','📑','ใบสั่งซื้อ/ยันยอด'],['shelf','📲','สแกนของขึ้น shelf'],['qrprint','🏷','พิมพ์ QR ติด shelf']],
- exec:[['dash','📊','Dashboard ผู้บริหาร'],['po','📑','ยันยอดของที่สั่ง'],['all','📄','ใบเบิกทั้งหมด']]};
+ exec:[['dash','📊','Dashboard ผู้บริหาร'],['usage','📈','ยอดใช้เทียบปีก่อน'],['po','📑','ยันยอดของที่สั่ง'],['all','📄','ใบเบิกทั้งหมด']]};
 const menuOf=r=>MENU[r].filter(m=>m[0]!=='back'||boCount()>0); // ค้างจ่ายเก่า: แสดงเฉพาะเมื่อยังมีรายการค้าง
 function start(){$('app').classList.toggle('big',['store','stockin'].includes(me.role));$('login').style.display='none';$('app').style.display='block';
  $('who').innerHTML=esc(me.name)+' <span class="tag role">'+ROLES[me.role]+(me.unit?' · '+esc(UNITS[me.unit]):'')+'</span>';
@@ -242,12 +248,13 @@ R.new=()=>{
  <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b id="cn">เลือกแล้ว ${Object.keys(cart).length} รายการ</b><input id="cnote" placeholder="หมายเหตุ (ถ้ามี)" value="${EDIT?ea(docs.find(x=>x.id===EDIT).note):''}" style="flex:1;min-width:160px"><button class="btn" onclick="submitDoc()">${EDIT?'บันทึกการแก้ไข':'ส่งใบเบิก'}</button>${EDIT?'<button class="btn gray" onclick="EDIT=null;cart={};go(\'mine\')">ยกเลิกการแก้ไข</button>':''}</div>`;filt()}
 function setCat(k){fcat=k;filt()}
 function filt(){const m=i=>!fq||(i.name+i.code).includes(fq);
- $('cats').innerHTML=[['all','ทั้งหมด',ITEMS.filter(m).length],...Object.entries(CATS).map(([k,v])=>[k,v,ITEMS.filter(i=>i.code[0]===k&&m(i)).length])].map(([k,v,n])=>`<button class="btn${fcat===k?'':' sec'}" onclick="setCat('${k}')">${v} (${n})</button>`).join('');
- const rows=ITEMS.filter(i=>(fcat==='all'||i.code[0]===fcat)&&m(i));let lastC='';
+ const hu=hasUse(me.unit),uf=i=>!!useOf(me.unit,i.code);$('cats').innerHTML=[['all','ทั้งหมด',ITEMS.filter(m).length],...(hu?[['use','⭐ ใช้ประจำ (ปี '+fyS(USE.fy)+')',ITEMS.filter(i=>uf(i)&&m(i)).length]]:[]),...Object.entries(CATS).map(([k,v])=>[k,v,ITEMS.filter(i=>i.code[0]===k&&m(i)).length])].map(([k,v,n])=>`<button class="btn${fcat===k?'':' sec'}" onclick="setCat('${k}')">${v} (${n})</button>`).join('');
+ const rows=ITEMS.filter(i=>(fcat==='all'||(fcat==='use'?uf(i):i.code[0]===fcat))&&m(i));let lastC='';
  $('itb').innerHTML=rows.map(i=>{const hd=fcat==='all'&&i.code[0]!==lastC?(lastC=i.code[0],`<tr class="catrow"><td colspan=5>${CATS[lastC]||'อื่น ๆ'}</td></tr>`):'';const q=quotaOf(me.unit,i.code),rem=q==null?null:q-used(me.unit,i.code,CUR);
   const qt=q==null?'<span class="mut">ไม่จำกัด</span>':`<span class="${rem<=0?'neg':'mut'}">เหลือ ${Math.max(0,rem)} / ${q}</span>`;
   const oos=i.stock!=null&&i.stock<=0?' <span class="tag rej">หมดสต็อก</span>':'';
-  return hd+`<tr><td>${i.code}</td><td>${esc(i.name)}${oos}</td><td class="mut">${esc(i.unit)}</td><td>${qt}</td><td style="white-space:nowrap"><button class="st sm" onclick="stepQ('${i.code}',-1,${rem==null?'null':rem})">−</button><input class="qty${rem!=null&&(cart[i.code]||0)>rem?' over':''}" id="q${i.code}" type="number" min="0" value="${cart[i.code]||''}" oninput="setQ('${i.code}',this.value,${rem==null?'null':rem})"><button class="st sm" onclick="stepQ('${i.code}',1,${rem==null?'null':rem})">+</button></td></tr>`}).join('')||'<tr><td colspan=5 class="mut">ไม่พบรายการ</td></tr>'}
+  const ux=useOf(me.unit,i.code),ut=ux?`<div class="mut" style="font-size:12px">ปี ${fyS(USE.fy)} ใช้ ${fmt(ux.used)} · เฉลี่ย ${avgTxt(ux)}/เดือน</div>`:'';
+  return hd+`<tr><td>${i.code}</td><td>${esc(i.name)}${oos}${ut}</td><td class="mut">${esc(i.unit)}</td><td>${qt}</td><td style="white-space:nowrap"><button class="st sm" onclick="stepQ('${i.code}',-1,${rem==null?'null':rem})">−</button><input class="qty${rem!=null&&(cart[i.code]||0)>rem?' over':''}" id="q${i.code}" type="number" min="0" value="${cart[i.code]||''}" oninput="setQ('${i.code}',this.value,${rem==null?'null':rem})"><button class="st sm" onclick="stepQ('${i.code}',1,${rem==null?'null':rem})">+</button></td></tr>`}).join('')||'<tr><td colspan=5 class="mut">ไม่พบรายการ</td></tr>'}
 function stepQ(c,d,rem){const v=Math.max(0,(cart[c]||0)+d);$('q'+c).value=v||'';setQ(c,v,rem)}
 function editDoc(id){const d=docs.find(x=>x.id===id);if(!d||!canEdit(d))return alert2('แก้ไขไม่ได้ — ใบนี้มีการจ่ายแล้วหรือไม่ใช่ของท่าน');EDIT=id;cart={};d.lines.forEach(x=>cart[x.code]=x.qty);fcat='all';fq='';closeSheet();go('new')}
 async function cancelDoc(id){const d=docs.find(x=>x.id===id);if(!d||!canEdit(d))return alert2('ยกเลิกไม่ได้ — ใบนี้มีการจ่ายแล้วหรือไม่ใช่ของท่าน');if(!confirm('ยกเลิกใบเบิก '+d.no+' ?'))return;
@@ -267,7 +274,7 @@ R.mine=()=>{$('page').innerHTML='<h2>ใบเบิกของหน่วย�
 R.all=()=>{$('page').innerHTML='<h2>ใบเบิกทั้งหมด</h2><div class="sub">เรียงใหม่สุดก่อน</div>'+docTable([...docs].reverse(),me.role==='store'?'issue':'openSheet')};
 /* --- หัวหน้าหน่วย --- */
 R.approve=()=>{$('page').innerHTML='<h2>รออนุมัติ</h2><div class="sub">ใบเบิกของ'+esc(UNITS[me.unit])+'ที่รอท่านอนุมัติ — อนุมัติแล้วจึงเข้าคิวพัสดุและพิมพ์ A4 พร้อม QR ได้</div>'+docTable(docs.filter(d=>d.unit===me.unit&&d.status==='await').reverse(),'apv')};
-function lineTable(d,mode){return '<div class="card" style="overflow:auto"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วย</th><th class="num">ขอเบิก</th>'+(mode==='apv'?'<th>สิทธิ์เดือนนี้</th>':'<th class="num">จ่ายจริง</th><th>เหตุผลที่ไม่จ่าย</th>')+'</tr></thead><tbody>'+d.lines.map(l=>{const it=item(l.code);const q=quotaOf(d.unit,l.code);return `<tr><td>${l.code}</td><td>${esc(it.name)}</td><td class="mut">${esc(it.unit)}</td><td class="num">${l.qty}</td>`+(mode==='apv'?`<td>${q==null?'<span class="mut">ไม่จำกัด</span>':(used(d.unit,l.code,d.mi)>q?'<span class="neg">เกินสิทธิ์ (โควตา '+q+')</span>':'<span class="mut">โควตา '+q+'</span>')}</td>`:`<td class="num">${l.issued??''}</td><td class="mut">${esc(l.why||'')}${l.back?' · ค้าง '+l.back:''}</td>`)+'</tr>'}).join('')+'</tbody></table></div>'}
+function lineTable(d,mode){return '<div class="card" style="overflow:auto"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>หน่วย</th><th class="num">ขอเบิก</th>'+(mode==='apv'?'<th>สิทธิ์เดือนนี้</th>':'<th class="num">จ่ายจริง</th><th>เหตุผลที่ไม่จ่าย</th>')+'</tr></thead><tbody>'+d.lines.map(l=>{const it=item(l.code);const q=quotaOf(d.unit,l.code);return `<tr><td>${l.code}</td><td>${esc(it.name)}</td><td class="mut">${esc(it.unit)}</td><td class="num">${l.qty}</td>`+(mode==='apv'?`<td>${q==null?'<span class="mut">ไม่จำกัด</span>':(used(d.unit,l.code,d.mi)>q?'<span class="neg">เกินสิทธิ์ (โควตา '+q+')</span>':'<span class="mut">โควตา '+q+'</span>')}${(u=>u?'<div class="mut" style="font-size:12px">ปี '+fyS(USE.fy)+' เฉลี่ย '+avgTxt(u)+'/เดือน</div>':'')(useOf(d.unit,l.code))}</td>`:`<td class="num">${l.issued??''}</td><td class="mut">${esc(l.why||'')}${l.back?' · ค้าง '+l.back:''}</td>`)+'</tr>'}).join('')+'</tbody></table></div>'}
 function apv(id){const d=docs.find(x=>x.id===id);const w=d.status==='await';
  $('page').innerHTML=`<h2>ใบเบิก ${d.no}</h2><div class="sub">${esc(UNITS[d.unit])} · ผู้เบิก ${esc(d.byName)} · ${thDate(d)} ${stTag(d.status)}</div>${d.flag?'<div class="note">⚠ เกินโควตา: '+esc(d.flag.join(', '))+'</div>':''}${d.note?'<div class="mut" style="margin-bottom:8px">หมายเหตุผู้เบิก: '+esc(d.note)+'</div>':''}${lineTable(d,'apv')}${w?`<div class="card"><button class="btn ok" onclick="doApprove(${d.id})">✔ อนุมัติ ส่งพัสดุ</button> <button class="btn er" onclick="$('hjbox').style.display='block'">ไม่อนุมัติ</button> <button class="btn gray" onclick="go('approve')">กลับ</button><div id="hjbox" style="display:none"><label>เหตุผลที่ไม่อนุมัติ (จำเป็น)</label><input id="hjw"><br><br><button class="btn er" onclick="doHeadRej(${d.id})">ยืนยันไม่อนุมัติ</button></div></div>`:'<button class="btn gray" onclick="go(\'approve\')">กลับ</button>'}`}
 function doApprove(id){const d=docs.find(x=>x.id===id);d.status='pending';d.appBy=me.name;d.appAt=stamp();pushDoc(d);go('approve');alert2('อนุมัติ '+d.no+' แล้ว — เข้าคิวพัสดุ')}
@@ -653,7 +660,123 @@ async function savePdf(){const a=$('a4'),d=CUR_SHEET;if(!d)return;if(typeof html
  }catch(e){alert2('สร้าง PDF ไม่สำเร็จ — ลองใช้ปุ่มพิมพ์ แล้วเลือก "บันทึกเป็น PDF"')}
  a.style.zoom=z}
 
-showVer();loginView('email');api('pub').then(r=>{PUB=r;SRV=r.ver||SRV;showVer();S.fy=r.fy;if(!me&&$('loginBox').querySelector('#em'))loginView('email')}).catch(e=>{if(!me)loginView('email',e.message)});
+/* ===== v1.19.0: ยอดใช้ปีก่อน (จากรายงานการใช้วัสดุ) + โควตาจากยอดใช้ ===== */
+let USE={fy:null,rows:[],off:true},USEI={},uu='all',UIMP=null;
+function setUse(u){USE=u||{fy:null,rows:[],off:true};USEI={};(USE.rows||[]).forEach(r=>{const m=String(r[5]||'').split(',').map(v=>v===''?null:+v);(USEI[r[0]]=USEI[r[0]]||{})[r[1]]={used:+r[2]||0,maxm:+r[3]||0,est:r[4],m}})}
+const useOf=(u,c)=>(USEI[u]||{})[c]||null;
+const hasUse=u=>!!(USEI[u]&&Object.keys(USEI[u]).length);
+const fyS=f=>String(f).slice(-2);
+const canUse=()=>me&&['admin','exec','store','head'].includes(me.role);
+const avgTxt=x=>{const n=x.m.filter(v=>v!=null).length||12;return fmt(Math.round(x.used/n*10)/10)};
+/* ยอดจ่ายจริงปีงบปัจจุบัน แยกหน่วยงาน/รายการ/เดือน */
+function actual(){const o={};docs.filter(d=>inFY(d)&&['done','partial'].includes(d.status)).forEach(d=>d.lines.forEach(l=>{const q=+l.issued||0;if(!q)return;const a=((o[d.unit]=o[d.unit]||{})[l.code]=o[d.unit][l.code]||Array(12).fill(0));a[d.mi]+=q}));return o}
+const sumTo=(m,k)=>m.slice(0,k+1).reduce((a,v)=>a+(v||0),0);
+const prc=c=>{const i=item(c);return i&&i.price?i.price:0};
+const chg=(a,b)=>!a?(b?'<span class="neg">ใหม่</span>':'<span class="mut">—</span>'):((b-a)/a*100>=0?'<span class="'+((b-a)/a>0.2?'neg':'mut')+'">▲ '+Math.round((b-a)/a*100)+'%</span>':'<span class="pos">▼ '+Math.round((a-b)/a*100)+'%</span>');
+R.usage=()=>{if(['unit','head'].includes(me.role))uu=me.unit;
+ const f=USE.fy,A=actual(),per=MON[0]+'–'+MON[CUR];
+ const imp=me.role==='admin'?`<div class="card"><b>นำเข้า “รายงานการใช้วัสดุในคลัง” (.xlsx)</b><div class="mut" style="margin:4px 0 8px">1 ชีต = 1 หน่วยงาน · ระบบจับคู่ชื่อชีตกับหน่วยงานให้ แล้วให้ตรวจก่อนยืนยัน · นำเข้าซ้ำได้ (แทนที่ข้อมูลปีเดียวกันของหน่วยงานนั้น)</div><input type="file" accept=".xlsx,.xls" onchange="useFile(this)">${USE.off?'<div class="note">ระบบหลังบ้านยังไม่รองรับ — อัปเดต Code.gs เป็น v1.11.0 และรัน setup() ก่อน</div>':''}<div id="uimp"></div></div>`:'';
+ if(!f){$('page').innerHTML='<h2>ยอดใช้เทียบปีก่อน</h2>'+imp+'<div class="card mut">ยังไม่มีข้อมูลยอดใช้ปีก่อน'+(me.role==='admin'?' — นำเข้าไฟล์ด้านบน':' — Admin นำเข้าจากไฟล์รายงานการใช้วัสดุ')+'</div>';return}
+ const U=Object.keys(USEI),all=me.role!=='head'&&uu==='all';
+ let body='';
+ if(all){const rows=Object.keys(UNITS).filter(u=>USEI[u]||A[u]).map(u=>{const x=USEI[u]||{},a=A[u]||{};let y=0,yp=0,c=0;
+   Object.entries(x).forEach(([k,v])=>{y+=v.used*prc(k);yp+=sumTo(v.m,CUR)*prc(k)});Object.entries(a).forEach(([k,m])=>c+=sumTo(m,CUR)*prc(k));return{u,y,yp,c}}).sort((a,b)=>b.y-a.y);
+  const T=rows.reduce((s,r)=>({y:s.y+r.y,yp:s.yp+r.yp,c:s.c+r.c}),{y:0,yp:0,c:0});
+  body=`<div class="grid g3" style="margin-bottom:12px"><div class="card kpi"><div class="mut">มูลค่าใช้ปี ${fyS(f)} ทั้งปี</div><b>${fmt(Math.round(T.y))}</b> บาท</div><div class="card kpi"><div class="mut">ปี ${fyS(f)} ช่วง ${per}</div><b>${fmt(Math.round(T.yp))}</b> บาท</div><div class="card kpi"><div class="mut">ปี ${fyS(S.fy)} ช่วง ${per} (จ่ายจริง)</div><b>${fmt(Math.round(T.c))}</b> บาท ${chg(T.yp,T.c)}</div></div>
+  <div class="card" style="overflow:auto"><table><thead><tr><th>หน่วยงาน</th><th class="num">ปี ${fyS(f)} ทั้งปี (บาท)</th><th class="num">ปี ${fyS(f)} ${per}</th><th class="num">ปี ${fyS(S.fy)} ${per}</th><th>เทียบ</th></tr></thead><tbody>${rows.map(r=>`<tr style="cursor:pointer" onclick="uu='${esc(r.u)}';R.usage()"><td>${esc(UNITS[r.u]||r.u)}</td><td class="num">${fmt(Math.round(r.y))}</td><td class="num">${fmt(Math.round(r.yp))}</td><td class="num">${fmt(Math.round(r.c))}</td><td>${chg(r.yp,r.c)}</td></tr>`).join('')}</tbody></table><div class="mut" style="margin-top:6px">มูลค่าคิดด้วยราคาปัจจุบันในระบบทั้ง 2 ปี เพื่อเทียบกันได้ · กดชื่อหน่วยงานเพื่อดูรายรายการ</div></div>`}
+ else{const x=USEI[uu]||{},a=A[uu]||{};const codes=[...new Set([...Object.keys(x),...Object.keys(a)])].sort();
+  body=`<div class="card" style="overflow:auto"><table><thead><tr><th>รหัส</th><th>รายการ</th><th class="num">ปี ${fyS(f)} ใช้ทั้งปี</th><th class="num">เฉลี่ย/เดือน</th><th class="num">เดือนที่ใช้มากสุด</th><th class="num">ประมาณการปี ${fyS(f+1)}</th><th class="num">โควตา/เดือน</th><th class="num">ปี ${fyS(f)} ${per}</th><th class="num">ปี ${fyS(S.fy)} ${per}</th><th>เทียบ</th></tr></thead><tbody>${codes.map(c=>{const v=x[c]||{used:0,maxm:0,est:null,m:[]},m=a[c]||[],it=item(c)||{name:'',unit:''},q=quotaOf(uu,c),p1=sumTo(v.m,CUR),p2=sumTo(m,CUR);
+   return `<tr><td>${esc(c)}</td><td>${esc(it.name)} <span class="mut">${esc(it.unit)}</span></td><td class="num">${fmt(v.used)}</td><td class="num">${v.used?avgTxt(v):'—'}</td><td class="num">${fmt(v.maxm)}</td><td class="num">${v.est==null?'<span class="mut">—</span>':fmt(v.est)}</td><td class="num">${q==null?'<span class="mut">ไม่จำกัด</span>':fmt(q)}</td><td class="num">${fmt(p1)}</td><td class="num">${fmt(p2)}</td><td>${chg(p1,p2)}</td></tr>`}).join('')||'<tr><td colspan=10 class="mut">ไม่มีข้อมูลของหน่วยงานนี้</td></tr>'}</tbody></table></div>`}
+ const sel=me.role==='head'?'':`<select style="width:auto" onchange="uu=this.value;R.usage()"><option value="all">ทุกหน่วยงาน (สรุปมูลค่า)</option>${Object.entries(UNITS).map(([k,v])=>`<option value="${esc(k)}"${uu===k?' selected':''}>${esc(v)}${USEI[k]?'':' (ไม่มีข้อมูลปี '+fyS(f)+')'}</option>`).join('')}</select>`;
+ $('page').innerHTML=`<h2>ยอดใช้เทียบปีก่อน</h2><div class="sub">ปีงบ ${f} จากไฟล์รายงานการใช้วัสดุ · เทียบกับที่จ่ายจริงปีงบ ${S.fy} ช่วงเดียวกัน (${per}) · ${U.length} หน่วยงานมีข้อมูล</div>${imp}<div class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${sel}<button class="btn sec" onclick="useXlsx()">⬇ Excel</button></div>${body}`};
+function useXlsx(){try{const A=actual(),f=USE.fy,rows=[];Object.keys(UNITS).forEach(u=>{const x=USEI[u]||{},a=A[u]||{};[...new Set([...Object.keys(x),...Object.keys(a)])].sort().forEach(c=>{const v=x[c]||{used:0,maxm:0,est:null,m:[]},m=a[c]||[],it=item(c)||{};
+  rows.push({'หน่วยงาน':UNITS[u],'รหัส':c,'รายการ':it.name||'','หน่วยนับ':it.unit||'',['ใช้ปี '+f]:v.used,'เดือนที่ใช้มากสุด':v.maxm,['ประมาณการปี '+(f+1)]:v.est==null?'':v.est,'โควตา/เดือน':quotaOf(u,c)==null?'':quotaOf(u,c),['ปี '+f+' ต.ค.–'+MON[CUR]]:sumTo(v.m,CUR),['ปี '+S.fy+' ต.ค.–'+MON[CUR]+' (จ่ายจริง)']:sumTo(m,CUR),'ราคาปัจจุบัน':prc(c)})})});
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'ยอดใช้รายรายการ');XLSX.writeFile(wb,'ยอดใช้เทียบปี_'+f+'-'+S.fy+'.xlsx');alert2('ดาวน์โหลดแล้ว ('+rows.length+' แถว)')}catch(x){alert2(x.message)}}
+/* --- นำเข้า --- */
+const unorm=s=>String(s||'').normalize('NFKC').replace(/ํา/g,'ำ').replace(/^\s*(สนง\.?|สำนักงาน)\s*/,'').replace(/(กลุ่มงาน|งาน|หน่วย|แผนก|ห้อง|\(ทดลอง\))/g,'').replace(/[\s.\-()]/g,'').toLowerCase();
+const USYN=[['er','อุบัติเหตุ','ฉุกเฉิน'],['opd','ผู้ป่วยนอก'],['lab','ชันสูตร','เทคนิคการแพทย์','ห้องปฏิบัติการ'],['xray','รังสี','เอกซเรย์','เอ็กซเรย์'],['ทันตะ','ทันต'],['คลอด','ห้องคลอด','lr'],['ผู้ป่วยใน1','ipd1','ward1'],['ผู้ป่วยใน2','ipd2','ward2'],['แผนไทย','แพทย์แผนไทย'],['it','สารสนเทศ','คอมพิวเตอร์'],['กายภาพ','กายภาพบำบัด','เวชกรรมฟื้นฟู'],['ประกัน','ประกันสุขภาพ'],['อปอ','อาชีวอนามัย'],['เปล','ศูนย์เปล'],['ยานยนต์','ยานพาหนะ'],['ซักฟอก','ซักรีด'],['งานการเจ้าหน้าที่','การเจ้าหน้าที่','บุคลากร','ทรัพยากรบุคคล']];
+function matchUnit(name){const n=unorm(name);if(!n)return '';const E=Object.entries(UNITS).map(([k,v])=>[k,unorm(v)]);
+ let h=E.filter(([k,v])=>v===n);if(h.length===1)return h[0][0];
+ h=E.filter(([k,v])=>v&&n.length>=2&&(v.includes(n)||n.includes(v)));if(h.length===1)return h[0][0];
+ const syn=USYN.find(g=>g.some(w=>unorm(w)===n));if(syn){h=E.filter(([k,v])=>syn.some(w=>{const x=unorm(w);return x.length>=2&&(v.includes(x)||x.includes(v))}));if(h.length===1)return h[0][0]}
+ return ''}
+/* อ่านไฟล์ "รายงานการใช้วัสดุในคลัง" (1 ชีต = 1 หน่วยงาน, ในชีตอาจมีหัวตารางซ้ำหลายช่วง)
+   → [{sheet,rows:[{code,name,uom,price,m:[12 ช่อง ต.ค.…ก.ย.],used,maxm,est,byName}],noCode,months}] */
+function parseUsage(sheets,items){
+ const MON=[['มีค',5],['เมย',6],['มิย',8],['ตค',0],['พย',1],['ธค',2],['มค',3],['กพ',4],['พค',7],['กค',9],['สค',10],['กย',11]];
+ const nm=s=>String(s==null?'':s).replace(/[\s.]/g,'');
+ const monOf=h=>{const t=nm(h);if(!t)return -1;for(const [k,i] of MON)if(t.startsWith(k))return i;return -1};
+ const num=v=>{if(v===''||v==null)return null;const n=typeof v==='number'?v:parseFloat(String(v).replace(/,/g,''));return isFinite(n)?n:null};
+ const nkey=s=>String(s||'').replace(/ํา/g,'ำ').replace(/[\s"'“”.,()\/-]/g,'').toLowerCase();
+ const byName={};(items||[]).forEach(i=>{byName[nkey(i.name)]=String(i.code)});
+ const isCode=v=>/^\d{4}$/.test(String(v==null?'':v).trim());
+ const out=[];
+ sheets.forEach(S=>{const R=S.rows||[];let L=null;const rows=[],noCode=[];
+  const layout=(H,shift)=>{ // shift=1 เมื่อหัวตารางไม่มีคอลัมน์รหัส (เริ่มที่ "รายการ")
+   const b=4-shift;let est=-1;H.forEach((c,ci)=>{if(ci>=b&&est<0&&/ประมาณ/.test(String(c)))est=ci});
+   const lab=[];for(let c=b;c<(est>=0?est:b+12);c++)lab.push(monOf(H[c]));
+   const any=lab.some(x=>x>=0);const n=est>=0?est-b:(any?lab.length:12);const slot=[];let prev=-1;
+   for(let i=0;i<n;i++){let s=lab[i]!=null?lab[i]:-1;if(s<0)s=n===12?i:prev+1;slot.push(s);prev=s}
+   return{b,est,slot,shift}};
+  const take=(code,name,uom,price,r,Lx)=>{const m=Array(12).fill(null);
+    Lx.slot.forEach((s,i)=>{const n=num(r[Lx.b+i]);if(n!=null&&s>=0&&s<12)m[s]=(m[s]||0)+n});
+    const e=Lx.est>=0?num(r[Lx.est]):null;
+    return{code,name:String(name||'').trim(),uom:String(uom||'').trim(),price:num(price),m,used:m.reduce((a,v)=>a+(v||0),0),maxm:Math.max(0,...m.map(v=>v||0)),est:e!=null&&e>0?e:null}};
+  R.forEach(r=>{if(!r||!r.length)return;const c0=String(r[0]==null?'':r[0]).replace(/\s/g,'');
+   if(c0==='รหัสพัสดุ'){L=layout(r,0);return}
+   if(c0==='รายการ'){L=layout(r,1);return}
+   if(!L)return;
+   if(isCode(r[0])&&L.shift===0){if(r.some(v=>/ประมาณ|ใช้$/.test(String(v))))return;rows.push(take(String(r[0]).trim(),r[1],r[2],r[3],r,L));return}
+   if(!c0||/ลงชื่อ|ประมาณ/.test(c0)||isCode(r[0]))return;
+   // แถวไม่มีรหัส: ชื่อ|หน่วย|ราคา|เดือน… (เลื่อนซ้าย 1 ช่อง) → จับคู่ด้วยชื่อในรายการพัสดุ
+   const Lx=L.shift?L:{b:L.b-1,est:L.est>=0?L.est-1:-1,slot:L.slot,shift:1};
+   const x=take('',r[0],r[1],r[2],r,Lx);const k=byName[nkey(r[0])];
+   if(k){x.code=k;x.byName=true;rows.push(x)}else if(x.used||x.est)noCode.push(x)});
+  if(!L)return;
+  const mg={};rows.forEach(x=>{const o=mg[x.code];if(!o){mg[x.code]=x;return}x.m.forEach((v,i)=>{if(v!=null)o.m[i]=(o.m[i]||0)+v});o.used+=x.used;o.maxm=Math.max(0,...o.m.map(v=>v||0));if(x.est)o.est=(o.est||0)+x.est;if(!o.price&&x.price)o.price=x.price});
+  const all=Object.values(mg);
+  const months=[...new Set(all.flatMap(x=>x.m.map((v,i)=>v?i:-1)).filter(i=>i>=0))].sort((a,b)=>a-b);
+  out.push({sheet:String(S.name).trim(),rows:all,noCode,months})});
+ return out}
+async function useFile(inp){const f=inp.files[0];inp.value='';if(!f)return;
+ try{if(!window.XLSX)throw new Error('โหลดตัวอ่าน Excel ไม่สำเร็จ — ตรวจอินเทอร์เน็ต');
+  const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+  const P=parseUsage(wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})})),ITEMS).filter(s=>s.rows.some(r=>r.used||r.est));
+  if(!P.length)throw new Error('ไม่พบชีตที่มีหัวคอลัมน์ “รหัสพัสดุ” และยอดใช้');
+  const yr=(f.name.match(/(\d{2})\D*$/)||[])[1];const fy=yr?2500+ +yr:S.fy-1;
+  UIMP={file:f.name,P,map:P.map(s=>matchUnit(s.sheet)),fy};useDraw()}catch(e){alert2(e.message)}}
+function useDraw(){const X=UIMP;if(!X)return;
+ const unk={},pd={};X.P.forEach(s=>s.rows.forEach(r=>{if(!(r.used||r.est))return;const it=item(r.code);if(!it)(unk[r.code]=unk[r.code]||{n:r.name,s:[]}).s.push(s.sheet);else if(r.price>0&&it.price!==Math.round(r.price*100)/100)(pd[r.code]=pd[r.code]||{n:it.name,old:it.price,v:{}}).v[r.price]=1}));
+ const noC=X.P.flatMap(s=>s.noCode.map(r=>s.sheet+': '+r.name));const dupU=X.map.filter((u,i)=>u&&X.map.indexOf(u)!==i);
+ const nOk=X.map.filter(Boolean).length,val=s=>s.rows.reduce((a,r)=>a+r.used*(prc(r.code)||r.price||0),0);
+ $('uimp').innerHTML=`<h3 style="margin-top:12px">ตรวจก่อนนำเข้า: ${esc(X.file)}</h3>
+ <div class="mut">พบ ${X.P.length} ชีตที่มีข้อมูล · จับคู่หน่วยงานได้ ${nOk} · <b class="${nOk<X.P.length?'neg':''}">ต้องเลือกเอง ${X.P.length-nOk}</b>${dupU.length?' · <b class="neg">มีหลายชีตชี้หน่วยงานเดียวกัน (จะรวมยอดให้)</b>':''}</div>
+ <div style="max-height:46vh;overflow:auto;margin:8px 0"><table><thead><tr><th>ชีตในไฟล์</th><th>หน่วยงานในระบบ</th><th class="num">รายการ</th><th class="num">เดือนที่มีข้อมูล</th><th class="num">มูลค่า (บาท)</th></tr></thead><tbody>${X.P.map((s,i)=>`<tr><td>${esc(s.sheet)}</td><td><select style="width:auto;max-width:260px${X.map[i]?'':';border-color:var(--er)'}" onchange="UIMP.map[${i}]=this.value;useDraw()"><option value="">— ข้าม (ไม่นำเข้า) —</option>${Object.entries(UNITS).map(([k,v])=>`<option value="${esc(k)}"${X.map[i]===k?' selected':''}>${esc(v)}</option>`).join('')}</select></td><td class="num">${s.rows.filter(r=>r.used||r.est).length}</td><td class="num">${s.months.length}</td><td class="num">${fmt(Math.round(val(s)))}</td></tr>`).join('')}</tbody></table></div>
+ ${Object.keys(unk).length?`<div class="note">รหัสที่ยังไม่มีในรายการพัสดุ (ข้าม — เพิ่มที่หน้า “รายการพัสดุ” แล้วนำเข้าใหม่ได้): ${Object.entries(unk).map(([c,o])=>esc(c+' '+o.n+' ('+o.s.length+' หน่วยงาน)')).join(' · ')}</div>`:''}
+ ${noC.length?`<div class="note">แถวที่ไม่มีรหัสและหาชื่อในระบบไม่เจอ (ข้าม): ${esc(noC.join(' · '))}</div>`:''}
+ ${Object.keys(pd).length?`<details style="margin:6px 0"><summary>ราคา@ ในไฟล์ต่างจากราคาในระบบ ${Object.keys(pd).length} รายการ (แสดงเพื่อตรวจ ไม่เปลี่ยนราคาให้)</summary><div style="max-height:30vh;overflow:auto"><table><thead><tr><th>รหัส</th><th>รายการ</th><th class="num">ในระบบ</th><th class="num">ในไฟล์</th></tr></thead><tbody>${Object.entries(pd).map(([c,o])=>`<tr><td>${esc(c)}</td><td>${esc(o.n)}</td><td class="num">${o.old==null?'—':fmt(o.old)}</td><td class="num">${Object.keys(o.v).map(v=>fmt(+v)).join(', ')}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+ <div class="grid g2" style="margin-top:8px"><div><label>ข้อมูลเป็นของปีงบ</label><input type="number" id="ufy" value="${X.fy}" onchange="UIMP.fy=+this.value"></div><div><label>ตั้งโควตาต่อเดือนจากยอดใช้</label><select id="uq"><option value="fill" selected>เติมเฉพาะรายการที่หน่วยงานยังไม่มีโควตา</option><option value="all">ตั้งทับโควตาเดิมของรายการที่นำเข้า</option><option value="none">ไม่ตั้งโควตา</option></select></div></div>
+ <div class="mut" style="margin:6px 0">โควตา/เดือน = ประมาณการปีถัดไป ÷ 12 (ถ้าหน่วยงานใส่ไว้) ไม่งั้นใช้เดือนที่หน่วยงานใช้มากที่สุดในปีนั้น · ใบเบิกที่เกินโควตาจะ${S.quotaMode==='block'?'ส่งไม่ได้':'มีธงเตือนให้หัวหน้า/พัสดุเห็น (ยังส่งได้)'}</div>
+ <button class="btn" onclick="useGo()">ยืนยันนำเข้า ${nOk} หน่วยงาน</button> <button class="btn sec" onclick="UIMP=null;$('uimp').innerHTML=''">ยกเลิก</button>`}
+async function useGo(){const X=UIMP;if(!X)return;const fy=+$('ufy').value,qm=$('uq').value;if(!(fy>=2560&&fy<=2600))return alert2('ปีงบไม่ถูกต้อง');
+ const byU={};X.P.forEach((s,i)=>{const u=X.map[i];if(!u)return;const o=byU[u]=byU[u]||{};s.rows.forEach(r=>{if(!(r.used||r.est)||!item(r.code))return;const x=o[r.code];if(!x){o[r.code]={code:r.code,m:r.m.slice(),est:r.est};return}r.m.forEach((v,k)=>{if(v!=null)x.m[k]=(x.m[k]||0)+v});if(r.est)x.est=(x.est||0)+r.est})});
+ const units=Object.keys(byU);if(!units.length)return alert2('ยังไม่ได้เลือกหน่วยงานที่จะนำเข้า');
+ if(!confirm('นำเข้ายอดใช้ปีงบ '+fy+' ของ '+units.length+' หน่วยงาน'+(qm==='none'?'':' และตั้งโควตา ('+(qm==='all'?'ทับของเดิม':'เฉพาะที่ยังว่าง')+')')+' ?'))return;
+ try{alert2('กำลังนำเข้า …');await Q;let tot={rows:0,quota:0};let batch=[];const send=async()=>{if(!batch.length)return;const r=await api('importUsage',{fy,rows:batch,quota:qm,src:X.file.slice(0,80)});tot.rows+=r.rows;tot.quota+=r.quota;setUse(r.usage);batch=[]};
+  for(const u of units){const L=Object.values(byU[u]).map(x=>({unit:u,...x}));if(batch.length+L.length>600)await send();batch=batch.concat(L)}await send();
+  UIMP=null;await reload(true);uu='all';R.usage();alert2('นำเข้าแล้ว '+tot.rows+' แถว จาก '+units.length+' หน่วยงาน · ตั้งโควตา '+tot.quota+' รายการ')}catch(x){alert2(x.message)}}
+
+/* ===== v1.19.0: โหมดทดลอง (?demo) — ลองใช้ทุกบทบาทด้วยข้อมูลสมมติ ไม่ติดต่อระบบจริง ===== */
+const DROLE=[['unit','📝','ผู้เบิกของ (หน่วยงาน)','สร้างใบเบิก ดูใบของหน่วยงาน'],['head','✅','หัวหน้าหน่วยงาน','อนุมัติใบเบิก ดูของถึงแล้ว ยอดใช้ของหน่วย'],['stockin','📦','รับของเข้าคลัง','บันทึกใบสั่งซื้อ รับของ สแกนขึ้น shelf'],['store','🧺','เจ้าหน้าที่จ่ายของ','รับรายการ เตรียมของ จ่ายของ'],['admin','⚙️','Admin','ผู้ใช้ หน่วยงาน โควตา นำเข้าไฟล์'],['exec','📊','ผู้บริหาร','Dashboard ยอดใช้เทียบปีก่อน ยันยอดสั่งซื้อ']];
+function demoLogin(msg){$('loginBox').innerHTML=`<div class="logo" style="background:none"><img src="icon.svg?v=1.5" alt="" style="width:100%;height:100%;border-radius:inherit"></div><h2>🧪 โหมดทดลอง</h2><div class="sub">ข้อมูลสมมติทั้งหมด เก็บในเครื่องนี้เท่านั้น ไม่บันทึกลงระบบจริง<br>PIN ทุกบทบาท <b>1234</b> · PIN ผู้รับของ <b>111</b></div>${msg?`<div class="err">${esc(msg)}</div>`:''}
+ ${DROLE.map(r=>`<button class="bigbtn nm" style="margin:8px 0" onclick="demoAs('${r[0]}')">${r[1]} ${r[2]}<small>${r[3]}</small></button>`).join('')}
+ <div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px"><button class="btn sec" onclick="demoReset()">↺ เริ่มข้อมูลทดลองใหม่</button><a class="btn gray" href="${location.pathname}">ออกจากโหมดทดลอง</a></div>`}
+async function demoAs(role){try{const r=DEMOAPI.loginAs(role);SES=r.s;pinUntil=r.pinExp;const j=await api('boot');applyBoot(j);lastAct=Date.now();start();handleHash()}catch(x){demoLogin(x.message)}}
+function demoReset(){if(!confirm('ล้างข้อมูลทดลองทั้งหมดแล้วเริ่มใหม่?'))return;DEMOAPI.reset();demoLogin('เริ่มข้อมูลทดลองใหม่แล้ว')}
+function demoBar(){if(!window.DEMO||document.getElementById('demoBar'))return;const b=document.createElement('div');b.id='demoBar';
+ b.innerHTML='🧪 โหมดทดลอง · ข้อมูลสมมติ <button onclick="if(me)logout(true);else demoLogin()">สลับบทบาท</button>';document.body.appendChild(b);document.body.classList.add('demo')}
+
+demoBar();showVer();loginView('email');if(!window.DEMO)api('pub').then(r=>{PUB=r;SRV=r.ver||SRV;showVer();S.fy=r.fy;if(!me&&$('loginBox').querySelector('#em'))loginView('email')}).catch(e=>{if(!me)loginView('email',e.message)});
 
 </script>
 </body>
