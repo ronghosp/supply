@@ -177,7 +177,7 @@ async function api(a,p){
  return j}
 function pushQ(fn){Q=Q.then(fn).catch(e=>{if(e.code==='LOCK')needReload=true;else if(e.code!=='NOSESS'){alert2('บันทึกไม่สำเร็จ: '+e.message);reload(true).then(()=>{if(page&&R[page])R[page]()})}});return Q}
 function pushDoc(d,proof,iproof){return pushQ(async()=>{const r=await api('saveDoc',{doc:d,proof,iproof});Object.assign(d,r.doc);if(r.stock)Object.entries(r.stock).forEach(([c,v])=>{const it=item(c);if(it)it.stock=v})})}
-const WEBV='v1.24.0';let SRV='';
+const WEBV='v1.25.0';let SRV='';
 function showVer(){const t='เว็บ '+WEBV+(SRV?' · ระบบหลังบ้าน '+SRV:'');['ver','sver','tver'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=t});const v=document.getElementById('ver');if(v)v.style.display=me?'none':''}
 function unslim(d){if(!d.z)return d;delete d.z;d.note=d.note||'';d.flag=d.flag||null;d.lines=d.lines.map(o=>({code:o.c,qty:o.q,issued:o.i==null?null:o.i,why:o.w||'',back:o.b||0,fills:o.f||[],price:o.p==null?null:o.p,amt:o.a||0,reqWhy:o.r}));return d} // v1.23.0: ใบเบิกแบบย่อจาก boot
 function applyBoot(j){(j.docs||[]).forEach(unslim);const pp=(me&&me.role==='store')?docs.filter(d=>d.status==='pending').length:-1;SRV=j.ver||SRV;me=j.me;S=j.S;CUR=j.cur.mi;UNITS=j.units;ITEMS=j.items;quotaU=j.quota;quotaY=j.quotaY||{};UMC=null;users=j.users||[];MATES=j.mates||[];docs=j.docs;ledger=j.ledger||[];PO=j.po||{list:[],noPO:[],off:true,old:true};setUse(j.usage);requests=j.requests||[];recv=j.recv||[];lastBoot=Date.now();try{badge()}catch(e){}if(pp>=0){const n=docs.filter(d=>d.status==='pending').length;if(n>pp)setTimeout(()=>alert2('📥 มีใบเบิกใหม่รอรับรายการ '+(n-pp)+' ใบ'),400)}}
@@ -258,10 +258,12 @@ const BMSG={1:p=>'💚 ขอบคุณที่ช่วยกันประ
  2:(p,u)=>'🌱 ใช้ไปแล้ว '+u+'% ยังเหลือวงเงิน '+p+'% ค่อย ๆ ใช้อย่างคุ้มค่าไปด้วยกันนะคะ',
  3:(p,u,b)=>'🐣 วงเงินใกล้หมดแล้วน้า เหลืออีก '+p+'% ('+b+' บาท) เบิกเฉพาะที่จำเป็นก่อนนะคะ สู้ ๆ ไปด้วยกัน 💪',
  4:()=>'🙏 ใช้ครบวงเงินโควตาปีนี้แล้ว ขอบคุณที่ช่วยกันดูแลงบนะคะ ถ้ายังจำเป็นต้องใช้ของ คุยกับพัสดุได้เลยค่ะ'};
-function budBar(u,mini){const B=bud(u);if(!B.lv)return mini?'':`<div class="bud"><div class="bt">💰 วงเงินโควตา/ปี ${fyS(S.fy)}</div><div class="mut" style="font-size:13px">ยังไม่ได้ตั้งโควตาต่อปี จึงยังไม่มีวงเงินให้แสดง</div></div>`;
+/* v1.25.0: แถบวงเงินเห็นเฉพาะหัวหน้าหน่วย (หน่วยงานตัวเอง) และผู้บริหาร (ทุกหน่วยงาน) */
+const canBud=u=>!!me&&(me.role==='exec'||(me.role==='head'&&(u==null||u===me.unit)));
+function budBar(u,mini){if(!canBud(u))return'';const B=bud(u);if(!B.lv)return mini?'':`<div class="bud"><div class="bt">💰 วงเงินโควตา/ปี ${fyS(S.fy)}</div><div class="mut" style="font-size:13px">ยังไม่ได้ตั้งโควตาต่อปี จึงยังไม่มีวงเงินให้แสดง</div></div>`;
  const pl=Math.max(0,Math.round(B.left)),pu=Math.round(B.us/B.q*100),w=Math.min(100,B.us/B.q*100),pc=fyPace()*100;
  return `<div class="bud b${B.lv}${mini?' mini':''}"><div class="bt">${mini?esc(UNITS[u]||u)+' · ':''}${BMSG[B.lv](pl,pu,baht(Math.max(0,B.q-B.us)))}</div><div class="tr"><div class="fl" style="width:${w}%"></div><div class="pc" style="left:${pc}%" title="ผ่านไป ${Math.round(pc)}% ของปีงบ"></div></div><div class="bs">ใช้ไป ${baht(B.us)} จาก ${baht(B.q)} บาท (${pu}%) · เหลือ ${baht(Math.max(0,B.q-B.us))} บาท${mini?'':' · ขีดบนแถบ = ผ่านไป '+Math.round(pc)+'% ของปีงบ'}</div></div>`}
-function budList(){const L=Object.keys(UNITS).map(u=>({u,B:bud(u)})).filter(x=>x.B.lv).sort((a,b)=>a.B.left-b.B.left),nq=Object.keys(UNITS).length-L.length;
+function budList(){if(!canBud())return'';const L=Object.keys(UNITS).map(u=>({u,B:bud(u)})).filter(x=>x.B.lv).sort((a,b)=>a.B.left-b.B.left),nq=Object.keys(UNITS).length-L.length;
  return `<div class="card"><h3>💰 วงเงินโควตา/ปี ${fyS(S.fy)} แต่ละหน่วยงาน</h3><div class="mut" style="font-size:13px;margin-bottom:6px">เรียงจากเหลือน้อยไปมาก · ใช้ไป = ใบเบิกปีงบนี้ที่ยังไม่ยกเลิก (จ่ายแล้วคิดตามที่จ่ายจริง รอจ่ายคิดตามที่ขอ) · ขีดบนแถบ = ผ่านไป ${Math.round(fyPace()*100)}% ของปีงบ</div>${L.map(x=>budBar(x.u,1)).join('')||'<div class="mut">ยังไม่มีหน่วยงานที่ตั้งโควตาต่อปี</div>'}${L.length&&nq?`<div class="mut" style="font-size:12px;margin-top:6px">อีก ${nq} หน่วยงานยังไม่ได้ตั้งโควตาต่อปี</div>`:''}</div>`}
 /* v1.23.0: นับยอดขอเบิกครั้งเดียวต่อรอบการแสดงผล (เดิมวนทุกใบเบิกทุกรายการ ช้าเมื่อใบเยอะ) */
 let UMC=null;const UST=['await','pending','accepted','ready','done','partial'];
